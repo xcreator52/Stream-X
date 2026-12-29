@@ -1,4 +1,3 @@
-/* STREAM X — shared design system for users.html and admin.html */
 :root{
   --bg:#050505;--bg2:#0B0E0C;--card:#222;--card2:#2B2B2B;
   --line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
