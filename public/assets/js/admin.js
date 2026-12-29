@@ -1,4 +1,4 @@
-/* STREAM X — admin console. Header: logo left, logout right only. */
+/* STREAM X — admin console. Header: logo left, ONE logout button right. */
 import {
   $, $$, esc, fmtP, fmtPT, fmtDur, fmtDateTime, ago, IC, CATEGORIES, THEMES, COUNTRIES, countryName,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS, txList,
@@ -12,6 +12,7 @@ const A = {
 };
 const TABS = [['dashboard', 'Dashboard', 'chart'], ['users', 'Users', 'users'], ['settings', 'Rewards', 'sliders'], ['videos', 'Videos', 'film'], ['ads', 'Ads', 'mega'], ['withdrawals', 'Withdrawals', 'send'], ['analytics', 'Analytics', 'trend']];
 
+// Centralized logout handler
 async function handleLogout() {
   if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
   try { await api('/auth/logout', { method: 'POST' }); } catch {}
@@ -23,20 +24,19 @@ async function handleLogout() {
 function chrome() {
   $('#chrome').hidden = false;
   
-  // Sidebar navigation
+  // Populate sidebar and bottom navigation
   $('#sideNav').innerHTML = TABS.map(([k, l, i]) => `<a class="snav" href="#/${k}" data-nav="${k}">${IC(i, 18)} ${l}</a>`).join('');
-  
-  // Bottom nav for mobile
   $('#bottomnav').innerHTML = TABS.slice(0, 5).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 20)}<span>${l}</span></a>`).join('');
   
-  // Wire up the logout button that already exists in the HTML
+  // --- THIS IS THE KEY FIX ---
+  // Find the existing button from the HTML and attach the click handler + icon.
   const logoutBtn = $('#adminLogoutBtn');
   if (logoutBtn) {
-    logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`;
+    logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`; // Add icon to the existing button
     logoutBtn.onclick = handleLogout;
   }
   
-  // Sidebar footer: user info + sign out
+  // Sidebar footer with user info and another sign-out option
   const sideFoot = $('.side-foot');
   if (sideFoot) {
     sideFoot.innerHTML = `
@@ -53,7 +53,7 @@ function chrome() {
       Sound.setEnabled(A.sound); 
       $('#soundToggleSidebar').innerHTML = `${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}`;
     };
-    $('#sidebarLogoutBtn').onclick = handleLogout;
+    $('#sidebarLogoutBtn').onclick = handleLogout; // Use the same handler
   }
   
   Sound.setEnabled(A.sound);
