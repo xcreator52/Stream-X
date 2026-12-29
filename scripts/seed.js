@@ -1,12 +1,9 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings, DEFAULT_SETTINGS } from '../src/db.js';
-import { config } from '../src/config.js';
+import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings } from '../src/db.js';
+import { config, DEFAULT_SETTINGS } from '../src/config.js';
 import { hashPassword } from '../src/security.js';
 import { creditAvailable } from '../src/ledger.js';
-
-/** Always returns an integer ms timestamp safe for BIGINT columns. */
-const intTs = (v) => Math.floor(Number(v));
 
 export async function seed({ reset = false } = {}) {
   await ensureDefaultSettings();
@@ -28,7 +25,7 @@ export async function seed({ reset = false } = {}) {
     await exec(INSERT_USER, [
       o.id, o.email, o.name, o.passwordHash, o.role, o.avatar ?? 0,
       o.upiId ?? null, o.country ?? 'IN', o.cohort ?? 'Standard',
-      intTs(o.createdAt), intTs(o.lastActiveAt)
+      Math.floor(o.createdAt), Math.floor(o.lastActiveAt)
     ]);
     const user = await one('SELECT * FROM users WHERE email=$1', [o.email]);
     await ensureWallet(user.id);
@@ -67,8 +64,8 @@ export async function seed({ reset = false } = {}) {
       id: uid('SX'), email, name,
       passwordHash: hashPassword('Demo@12345'), role: 'user',
       avatar, country, cohort: coh,
-      createdAt: intTs(ts - (20 * 86400000) - offsetMs),
-      lastActiveAt: intTs(ts - msAgo)
+      createdAt: ts - (20 * 86400000) - offsetMs,
+      lastActiveAt: ts - msAgo
     });
     if (created) {
       await creditAvailable(user.id, {
@@ -109,7 +106,7 @@ export async function seed({ reset = false } = {}) {
     await exec(insVideo, [
       'v' + (i + 1), title, cat, dur, theme, seedVal,
       'Procedurally rendered demo stream. Set source_url to a real MP4 to play actual footage.',
-      views, i + 1, intTs(ts - Math.floor(ageDays) * 86400000)
+      views, i + 1, ts - Math.floor(ageDays) * 86400000
     ]);
   }
 
@@ -131,7 +128,7 @@ export async function seed({ reset = false } = {}) {
     const [advertiser, tagline, dur, hue, pattern, dest, ageDays] = ads[i];
     await exec(insAd, [
       'a' + (i + 1), advertiser, tagline, dur, hue, pattern,
-      dest || null, intTs(ts - Math.floor(ageDays) * 86400000)
+      dest || null, ts - Math.floor(ageDays) * 86400000
     ]);
   }
 
