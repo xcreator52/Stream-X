@@ -1,17 +1,12 @@
 /**
  * Supabase Postgres access layer.
- *
- * Concurrency contract: every mutation of a user's ledger MUST run inside
- * tx() and MUST first take lockWallets() for that user. Wallet rows are
- * always locked in sorted user_id order, which serialises per-user money
- * operations and prevents deadlocks across multi-user batches.
+ * All timestamps are BIGINT ms epoch — always floored to integer.
  */
 import fs from 'node:fs';
 import pg from 'pg';
 import { config, DEFAULT_SETTINGS } from './config.js';
 
-// BIGINT arrives as a string by default. Paise and ms timestamps are far below
-// Number.MAX_SAFE_INTEGER, so parsing to Number is exact and keeps API JSON numeric.
+// BIGINT arrives as string by default; paise/ms timestamps fit safely in Number.
 pg.types.setTypeParser(20, v => (v === null ? null : Number(v)));
 
 export const pool = new pg.Pool({
@@ -25,11 +20,13 @@ export const pool = new pg.Pool({
 
 pool.on('error', err => console.error('[pg idle client error]', err.message));
 
-export const now = () => Date.now();
-export const dayKey = (ts = Date.now()) => new Date(ts).toLocaleDateString('en-CA');
+/** Always an integer. Never a float. */
+export const now = () => Math.floor(Date.now());
+
+export const dayKey = (ts = now()) => new Date(ts).toLocaleDateString('en-CA');
 
 export function uid(prefix) {
-  const t = Date.now().toString(36).toUpperCase().slice(-6);
+  const t = now().toString(36).toUpperCase().slice(-6);
   const r = Math.floor(Math.random() * 46656).toString(36).toUpperCase().padStart(3, '0');
   return `${prefix}-${t}${r}`;
 }
@@ -42,10 +39,9 @@ const bind = client => ({
 
 export const { q, one, exec } = bind(pool);
 
-const RETRYABLE = new Set(['40001', '40P01']); // serialization_failure, deadlock_detected
+const RETRYABLE = new Set(['40001', '40P01']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** Run fn inside a transaction with automatic retry on serialization conflicts. */
 export async function tx(fn, { retries = 4 } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -77,7 +73,7 @@ export async function migrate() {
   return v?.value || 'unknown';
 }
 
-/* ---------- settings (short-lived cache) ---------- */
+/* ---------- settings ---------- */
 let cache = { at: 0, value: null };
 export async function getSettings() {
   if (cache.value && now() - cache.at < 5000) return cache.value;
