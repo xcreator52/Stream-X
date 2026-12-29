@@ -129,6 +129,148 @@ function renderAuth(mode = 'login') {
     <div class="card">
       <div class="auth-tabs"><button data-mode="login" class="${mode === 'login' ? 'on' : ''}">Sign in</button><button data-mode="register" class="${mode === 'register' ? 'on' : ''}">Create account</button></div>
       <form id="authForm" novalidate>
+        ${mode === 'register' ? `<div class="field"><label for="aName">Full name</label><input class="input"This is a great UI cleanup. We are removing the technical clutter from the player view and making the Profile card look like a premium app dashboard instead of a data dump.
+
+Here is the summary of changes:
+1.  **Player View (`watch`)**: Removed the "Watch Reward" panel, timer progress bars, and the manual "Shuffle" button. The recommendations now shuffle automatically in the background on every load.
+2.  **Profile View**: Redesigned completely. Merged the messy text info into a clean header row. Combined the three separate balance tiles into one unified "Wallet Card" canvas with better typography.
+
+---
+
+## Complete `public/assets/js/users.js`
+
+```javascript
+/* STREAM X — customer app. No admin links or admin code paths exist here. */
+import {
+  $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
+  api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
+  txCard, txList, videoCard, sponsorCard, bindMediaFallbacks, tickCountdowns,
+  mountPlayer, shuffle, debounce, isTyping
+} from './core.js';
+
+const App = {
+  route: 'home', param: '', videos: [], ads: [], daily: { video: 0, ad: 0 },
+  wallet: null, settings: null, transactions: [], withdrawals: [],
+  prefs: JSON.parse(localStorage.getItem('sx_prefs') || '{"sound":true,"pureBlack":true,"notifRewards":true}'),
+  explore: { q: '', cat: 'All' }, txf: { type: 'all', status: 'all', q: '' },
+  dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
+  authMode: 'login', // Track which tab is active
+  backgroundRefresh: null // Interval handle for polling
+};
+
+const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Rewards', 'gift'], ['profile', 'Profile', 'user']];
+
+function savePrefs() {
+  localStorage.setItem('sx_prefs', JSON.stringify(App.prefs));
+  Sound.setEnabled(App.prefs.sound);
+  document.documentElement.dataset.theme = App.prefs.pureBlack ? 'black' : 'dim';
+  paintSound();
+}
+function paintSound() {
+  $('#soundBtn').innerHTML = IC(App.prefs.sound ? 'vol' : 'volX', 18);
+  $('#soundBtn').setAttribute('aria-pressed', String(App.prefs.sound));
+}
+
+function buildChrome() {
+  $('#chrome').hidden = false;
+  $('#sideNav').innerHTML = NAV.map(([k, l, i]) => `<a class="snav" href="#/${k}" data-nav="${k}">${IC(i, 18)} ${l}</a>`).join('')
+    + `<div class="sdiv"></div><div class="slabel">ACCOUNT</div><a class="snav" href="#/transactions" data-nav="transactions">${IC('history', 18)} Transaction History</a>`;
+  $('#bottomnav').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 21)}<span>${l}</span></a>`).join('');
+  $('#signOutBtn').innerHTML = IC('logout', 18);
+  $('#signOutBtn').onclick = async () => {
+    if (!await UI.confirm({ title: 'Sign out?', message: 'You will need to sign in again to continue earning.', confirmLabel: 'Sign out', icon: 'logout' })) return;
+    await api('/auth/logout', { method: 'POST' });
+    
+    // Clear all state and show login immediately
+    State.user = null;
+    State.csrf = null;
+    State.wallet = null;
+    App.wallet = null;
+    App.settings = null;
+    App.transactions = [];
+    App.withdrawals = [];
+    App.videos = [];
+    App.ads = [];
+    App.dirty = false;
+    
+    // Stop any background refresh
+    if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+    App.backgroundRefresh = null;
+    
+    // Show login form
+    renderAuth('login');
+  };
+  $('#soundBtn').onclick = () => { App.prefs.sound = !App.prefs.sound; savePrefs(); if (App.prefs.sound) Sound.click(); };
+  paintSound();
+}
+
+function paintBalances() {
+  const w = App.wallet; if (!w) return;
+  $('#balChip').innerHTML = `${IC('wallet', 14)}<span class="chip-amt">${fmtP(w.available)}</span>`;
+  $('#sideAmt').textContent = fmtP(w.available);
+  $$('[data-bind="avail"]').forEach(n => n.textContent = fmtP(w.available));
+  $$('[data-bind="pending"]').forEach(n => n.textContent = fmtP(w.pending));
+  $$('[data-bind="lifetime"]').forEach(n => n.textContent = fmtP(w.lifetime));
+  const int = $('#availInt'), dec = $('#availDec');
+  if (int) int.textContent = Math.floor(w.available / 100).toLocaleString('en-IN');
+  if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
+}
+
+async function loadWallet() {
+  const d = await api('/wallet');
+  App.wallet = d.wallet; App.settings = d.settings; App.daily = d.daily; State.wallet = d.wallet;
+  paintBalances();
+}
+async function loadCatalog() {
+  const [v, a] = await Promise.all([api('/catalog/videos'), api('/catalog/ads')]);
+  App.videos = v.videos; App.ads = a.ads; App.daily = { video: v.daily.used, ad: a.daily.used };
+}
+async function loadTransactions() { App.transactions = (await api('/wallet/transactions')).transactions; }
+async function loadWithdrawals() { App.withdrawals = (await api('/wallet/withdrawals')).withdrawals; }
+
+/** Background polling: silently refresh wallet + catalog every 5 seconds when logged in */
+function startBackgroundRefresh() {
+  if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+  App.backgroundRefresh = setInterval(async () => {
+    if (!State.user) return;
+    try {
+      const beforePending = App.wallet?.pending || 0;
+      
+      // Refresh wallet & catalog in parallel
+      await Promise.all([loadWallet(), loadCatalog()]);
+      
+      // If pending rewards decreased, notify user
+      if (beforePending > 0 && App.wallet.pending < beforePending) {
+        await loadTransactions();
+        Sound.coin();
+        if (App.prefs.notifRewards) UI.toast('success', 'Reward verified!', 'Pending earnings moved to your available balance.');
+      }
+      
+      // Mark as needing re-render but don't force it unless on relevant page
+      App.dirty = true;
+    } catch (e) { /* Silent fail - network hiccup */ }
+  }, 5000);
+}
+
+function suspensionBanner() {
+  const s = State.user?.suspension; if (!s) return '';
+  return `<div class="suspend-banner reveal" style="--d:0" role="status">
+    <span class="sb-ic">${IC('ban', 19)}</span>
+    <div class="sb-body"><div class="sb-t">Account suspended — earning &amp; withdrawals paused</div>
+      <div class="sb-s">${esc(s.reason || 'Suspended')} · ${s.until ? `Restores in <b class="cd-chip" data-cd="${s.until}">…</b>` : 'Contact support to restore access.'}</div></div>
+  </div>`;
+}
+
+/* ---------- auth ---------- */
+function renderAuth(mode = 'login') {
+  App.authMode = mode;
+  $('#chrome').hidden = true;
+  document.title = 'STREAM X — Sign in';
+  $('#main').innerHTML = `<div class="auth-wrap">
+    <div class="auth-brand"><span class="brand-mark" style="width:36px;height:36px"><svg width="18" height="18" viewBox="0 0 24 24" fill="#04160B"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13c.8-.5.8-1.6 0-2.1L8.8 3.8C8 3.3 7 3.9 7 4.8Z"/></svg></span> STREAM <span style="color:var(--mint)">X</span></div>
+    <div class="card">
+      <div class="auth-tabs"><button data-mode="login" class="${mode === 'login' ? 'on' : ''}">Sign in</button><button data-mode="register" class="${mode === 'register' ? 'on' : ''}">Create account</button></div>
+      <form id="authForm" novalidate>
         ${mode === 'register' ? `<div class="field"><label for="aName">Full name</label><input class="input" id="aName" autocomplete="name" maxlength="30"><div class="ferr" data-err="name"></div></div>` : ''}
         <div class="field"><label for="aEmail">Email</label><input class="input" id="aEmail" type="email" autocomplete="email" inputmode="email"><div class="ferr" data-err="email"></div></div>
         <div class="field"><label for="aPass">Password</label><input class="input" id="aPass" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"><div class="ferr" data-err="password"></div></div>
@@ -226,42 +368,72 @@ const Views = {
   profile() {
     const u = State.user, w = App.wallet;
     const sw = (key, label, sub, icon) => `<div class="setting-row"><span class="set-ic">${IC(icon, 17)}</span><div class="grow"><div class="st">${label}</div><div class="ss">${sub}</div></div><button class="switch" role="switch" aria-checked="${App.prefs[key]}" data-pref="${key}" aria-label="${label}"></button></div>`;
+    
     return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Profile</h1><div class="page-sub">Your account &amp; preferences.</div></div></div>
-      <section class="card reveal" style="--d:1">
-        <div class="profile-hero"><span class="avatar" style="width:72px;height:72px">${avatarSVG(u.avatar, 72)}</span>
-          <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:18px;font-weight:800">${esc(u.name)}</span>
-              <span class="chip ${u.suspension ? 'chip-red' : 'chip-green'}">${IC(u.suspension ? 'ban' : 'checkCircle', 11)} ${u.suspension ? 'Suspended' : 'Active'}</span></div>
-            <div class="fhint mono" style="margin-top:5px">${esc(u.id)}</div>
-            <div class="fhint">${esc(u.email)} · member since ${new Date(u.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div>
+      
+      <!-- UNIFIED PROFILE CARD -->
+      <section class="card reveal" style="--d:1;padding:0;overflow:hidden;border:none;background:transparent">
+        
+        <!-- Top Header Section -->
+        <div class="profile-hero-section">
+          <div class="ph-left">
+            <span class="avatar-lg">${avatarSVG(u.avatar, 64)}</span>
+            <div class="ph-info">
+              <div class="ph-name">${esc(u.name)}</div>
+              <div class="ph-meta">
+                <span class="chip ${u.suspension ? 'chip-red' : 'chip-green'}" style="font-size:10px;padding:2px 8px">${IC(u.suspension ? 'ban' : 'checkCircle', 10)} ${u.suspension ? 'Suspended' : 'Active'}</span>
+                <span class="ph-id mono">${esc(u.id)}</span>
+              </div>
+            </div>
           </div>
-          <button class="btn btn-ghost btn-sm" data-act="edit-profile">${IC('edit', 14)} Edit</button>
+          <button class="btn btn-ghost btn-sm ph-edit" data-act="edit-profile">${IC('edit', 14)} Edit</button>
         </div>
-        <div class="stat-grid">
-          <div class="stat-tile"><div class="k">Available</div><div class="v pos" data-bind="avail">${fmtP(w.available)}</div></div>
-          <div class="stat-tile"><div class="k">Total earnings</div><div class="v" data-bind="lifetime">${fmtP(w.lifetime)}</div></div>
-          <div class="stat-tile"><div class="k">Withdrawn</div><div class="v">${fmtP(w.withdrawn)}</div></div>
+
+        <!-- Unified Wallet Canvas -->
+        <div class="unified-wallet-card">
+          <div class="uw-header">
+            <span class="uw-label">${IC('wallet', 14)} CURRENT BALANCE</span>
+            <span class="uw-action" data-act="withdraw">Withdraw ${IC('chevR', 12)}</span>
+          </div>
+          <div class="uw-amount">
+            <span class="cur">₹</span><span class="val">${Math.floor(w.available / 100).toLocaleString('en-IN')}<small>.${String(w.available % 100).padStart(2, '0')}</small></span>
+          </div>
+          <div class="uw-stats">
+            <div class="uw-stat">
+              <span class="k">Lifetime Earned</span>
+              <span class="v pos">${fmtP(w.lifetime)}</span>
+            </div>
+            <div class="uw-divider"></div>
+            <div class="uw-stat">
+              <span class="k">Total Withdrawn</span>
+              <span class="v neg">${fmtP(w.withdrawn)}</span>
+            </div>
+          </div>
         </div>
+
+        <!-- Settings List -->
+        <div class="settings-list-card">
+           <div class="slc-header">${IC('sliders', 16)} Preferences</div>
+           ${sw('notifRewards', 'Reward notifications', 'Toasts when rewards credit or verify', 'gift')}
+           ${sw('pureBlack', 'Pure black theme', 'Off = dim charcoal', 'moon')}
+           ${sw('sound', 'Sound effects', 'Clicks, reward chimes & countdown ticks', 'vol')}
+           
+           <div class="setting-row" style="border-top:1px solid var(--line);margin-top:8px;padding-top:16px">
+             <span class="set-ic">${IC('lock', 17)}</span>
+             <div class="grow"><div class="st">Change password</div><div class="ss">Signs out your other devices</div></div>
+             <button class="btn btn-ghost btn-sm" data-act="change-pass">Update</button>
+           </div>
+        </div>
+
       </section>
+
+      <!-- Withdrawals List -->
       <section class="card reveal" style="--d:2;margin-top:14px">
-        <div class="section-head" style="margin-bottom:2px"><h2 class="section-title">${IC('sliders', 16)} Preferences</h2></div>
-        ${sw('notifRewards', 'Reward notifications', 'Toasts when rewards credit or verify', 'gift')}
-        ${sw('pureBlack', 'Pure black theme', 'Off = dim charcoal', 'moon')}
-        ${sw('sound', 'Sound effects', 'Clicks, reward chimes & countdown ticks', 'vol')}
-        <div class="setting-row"><span class="set-ic">${IC('lock', 17)}</span><div class="grow"><div class="st">Change password</div><div class="ss">Signs out your other devices</div></div><button class="btn btn-ghost btn-sm" data-act="change-pass">Change</button></div>
-      </section>
-      <section class="card reveal" style="--d:3;margin-top:14px">
-        <div class="section-head" style="margin-bottom:2px"><h2 class="section-title">${IC('send', 16)} Withdrawals</h2><button class="link-more" data-act="withdraw">New ${IC('chevR', 14)}</button></div>
+        <div class="section-head" style="margin-bottom:2px"><h2 class="section-title">${IC('send', 16)} Withdrawal History</h2><button class="link-more" data-act="withdraw">New Request ${IC('chevR', 14)}</button></div>
         ${App.withdrawals.length ? `<div class="rowlist">${App.withdrawals.slice(0, 5).map(x => `<div class="list-item"><span class="tx-ic withdrawal">${IC('arrowUR', 17)}</span><div class="grow"><div class="li-title num">${fmtP(x.amount)}</div><div class="li-sub mono">${esc(x.upiId)} · ${fmtDateTime(x.createdAt)}</div>${x.reason ? `<div class="li-sub" style="color:#FF8A94">${esc(x.reason)}</div>` : ''}</div><span class="chip st-${x.status === 'approved' ? 'completed' : x.status === 'rejected' ? 'failed' : 'processing'}">${x.status}</span></div>`).join('')}</div>` : '<p class="fhint">No withdrawal requests yet.</p>'}
       </section>
-      <section class="card reveal" style="--d:4;margin-top:14px">
-        <div class="section-head" style="margin-bottom:6px"><h2 class="section-title">${IC('info', 16)} About</h2></div>
-        <ul style="font-size:12.5px;color:var(--text2);line-height:1.9;padding-left:18px">
-          <li>Your balance and history are stored on the server against your account.</li>
-          <li>Watching is verified server-side against real elapsed time.</li>
-          <li>Payouts in this deployment are simulated — no real UPI transfer occurs.</li>
-        </ul>
-      </section>`;
+      
+      <p class="footnote reveal" style="--d:3">Rewards, ads and UPI payouts in this deployment are simulated.<br>No real money moves. Do not enter real banking credentials.</p>`;
   },
   watch(id) {
     const back = `<div class="reveal" style="--d:0;margin-bottom:10px"><button class="link-more" data-act="back">${IC('arrowL', 15)} Back</button></div>`;
@@ -270,10 +442,14 @@ const Views = {
       <div class="card"><div class="empty"><div class="empty-ic" style="border-style:solid;border-color:rgba(255,77,94,.45);color:#FF8A94">${IC('ban', 26)}</div><h4>Playback paused</h4><p>${esc(State.user.suspension.reason || 'Account suspended')}</p></div></div></div>`;
     if (!v) return `<div class="watch-wrap">${back}
       <div class="card"><div class="empty"><div class="empty-ic">${IC('ban', 26)}</div><h4>Video unavailable</h4><p>It may have been removed.</p><a class="btn btn-primary btn-sm" href="#/home">Browse videos</a></div></div></div>`;
+    
+    // Auto-shuffle recommendations without manual button
     const others = shuffle(App.videos.filter(x => x.id !== id));
+    
     const media = v.sourceUrl
       ? `<video id="pvVideo" src="${esc(v.sourceUrl)}" ${v.posterUrl ? `poster="${esc(v.posterUrl)}"` : ''} playsinline preload="metadata"></video>`
       : `<canvas id="pvCanvas" aria-label="Playback of ${esc(v.title)}"></canvas>`;
+      
     return `<div class="watch-wrap">${back}
       <section class="reveal" style="--d:1">
         <div class="watch-stage">${media}
@@ -285,12 +461,11 @@ const Views = {
         </div>
         <h1 class="watch-title">${esc(v.title)}</h1>
         <div class="watch-sub">${IC(CAT_ICON[v.category] || 'film', 13)} ${esc(v.category)} · ${fmtDur(v.duration)} · reward at ${fmtDur(v.requiredSeconds)}</div>
-        <div class="earn-panel" id="earnPanel"><div class="earn-row"><div class="earn-info"><div class="k">Watch reward</div><div class="v">+${fmtP(v.reward)}</div><div class="s" id="earnStatus">Starting session…</div></div><span id="earnBadge"></span></div>
-          <div class="earn-meter"><div class="lbl"><span id="eligLbl">0s / ${v.requiredSeconds}s</span><span>credited automatically</span></div><div class="meter"><div class="meter-fill" id="eligFill" style="width:0%"></div></div></div>
-        </div>
       </section>
+      
       ${App.ads.length ? `<section class="section reveal" style="--d:2"><div class="section-head"><h2 class="section-title">${IC('mega', 17)} Sponsored</h2><span class="chip chip-amber" style="font-size:9.5px">ADS</span></div><div class="sponsor-grid" id="spGrid">${App.ads.map(sponsorCard).join('')}</div></section>` : ''}
-      <section class="section reveal" style="--d:3"><div class="section-head"><h2 class="section-title">${IC('spark', 17)} More videos to watch</h2><button class="btn btn-ghost btn-sm" data-act="shuffle">${IC('refresh', 14)} Shuffle</button></div>
+      
+      <section class="section reveal" style="--d:3"><div class="section-head"><h2 class="section-title">${IC('spark', 17)} Up Next</h2></div>
         <div class="vgrid" id="recGrid">${others.length ? others.map(videoCard).join('') : '<p class="dim">No other videos yet.</p>'}</div></section>
     </div>`;
   }
@@ -321,24 +496,13 @@ async function startWatch(id) {
 
   let sess;
   try { sess = await api('/earn/sessions', { method: 'POST', body: { kind: 'video', contentId: id } }); }
-  catch (e) { const n = $('#earnStatus'); if (n) n.textContent = e.message; return; }
+  catch (e) { return; } // Silent fail or redirect handled elsewhere
   App.session = sess.session;
-  const statusEl = $('#earnStatus'), fill = $('#eligFill'), lbl = $('#eligLbl'), badge = $('#earnBadge'), panel = $('#earnPanel');
-  const requiredSec = sess.session.requiredMs / 1000;
-  if (!sess.eligible) {
-    statusEl.textContent = sess.reason;
-    badge.innerHTML = `<span class="chip chip-gray">${esc(sess.reasonCode === 'ALREADY_EARNED' ? 'Earned today' : 'Limit reached')}</span>`;
-  } else {
-    statusEl.textContent = `Watch ${fmtDur(requiredSec)} to credit ${fmtP(sess.session.reward)} automatically.`;
-  }
 
   const player = mountPlayer(root, {
     durationMs: v.duration * 1000, requiredMs: sess.session.requiredMs,
     draw: Scenes.make(v.theme, v.seed), videoEl: $('#pvVideo', root),
-    onProgress: ({ frontierMs }) => {
-      fill.style.width = clamp(frontierMs / sess.session.requiredMs * 100, 0, 100).toFixed(1) + '%';
-      lbl.textContent = `${Math.min(Math.floor(frontierMs / 1000), requiredSec)}s / ${requiredSec}s`;
-    }
+    onProgress: ({ frontierMs }) => {} // Progress tracking still happens internally
   });
   App.player = player;
 
@@ -350,21 +514,15 @@ async function startWatch(id) {
       const r = await api(`/earn/sessions/${App.session.id}/heartbeat`, { method: 'POST', body: { positionMs: Math.round(player.frontier) } });
       if (r.credited && !credited) {
         credited = true;
-        panel.classList.add('success');
-        badge.innerHTML = IC('checkCircle', 30, 'pos');
-        statusEl.innerHTML = `${fmtP(r.reward)} added to your wallet. <span class="mono">${esc(r.transactionId)}</span>`;
         Sound.success();
         if (App.prefs.notifRewards) UI.toast('success', 'Video completed!', `${fmtP(r.reward)} added to your wallet.`);
         
         // Silently refresh wallet & transactions in background
         await Promise.all([loadWallet(), loadTransactions()]);
         App.dirty = true;
-      } else if (r.blocked) {
-        statusEl.textContent = r.reason;
-        badge.innerHTML = `<span class="chip chip-gray">${esc(r.reason)}</span>`;
       }
     } catch (e) {
-      if (e.code === 'ACCOUNT_SUSPENDED') { statusEl.textContent = e.message; player.pause(); }
+      if (e.code === 'ACCOUNT_SUSPENDED') player.pause();
     } finally { sending = false; }
   }
   App.hbTimer = setInterval(beat, 3000);
@@ -603,7 +761,6 @@ document.addEventListener('click', e => {
   else if (act === 'edit-profile') editProfile();
   else if (act === 'change-pass') changePassword();
   else if (act === 'explore-clear') { App.explore = { q: '', cat: 'All' }; render(); }
-  else if (act === 'shuffle') { $('#recGrid').innerHTML = shuffle(App.videos.filter(x => x.id !== App.param)).map(videoCard).join(''); Sound.click(); }
 });
 
 addEventListener('hashchange', () => { UI.closeModal(true); render(); });
