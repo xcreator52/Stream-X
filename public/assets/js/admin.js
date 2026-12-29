@@ -16,13 +16,43 @@ function chrome() {
   $('#chrome').hidden = false;
   $('#sideNav').innerHTML = TABS.map(([k, l, i]) => `<a class="snav" href="#/${k}" data-nav="${k}">${IC(i, 18)} ${l}</a>`).join('');
   $('#bottomnav').innerHTML = TABS.slice(0, 5).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 20)}<span>${l}</span></a>`).join('');
-  $('#whoami').innerHTML = `${IC('shield', 12)} ${esc(State.user.name)}`;
-  $('#sideWho').textContent = State.user.name;
+  
+  // Header with visible logout button
+  const whoamiEl = $('#whoami');
+  if (whoamiEl) whoamiEl.innerHTML = `${IC('shield', 12)} ${esc(State.user.name)}`;
+  
+  const sideWhoEl = $('#sideWho');
+  if (sideWhoEl) sideWhoEl.textContent = State.user.name;
+  
+  // Add visible logout button to topbar
+  const topbar = $('#topbar');
+  if (topbar) {
+    // Remove any existing logout buttons first to avoid duplicates
+    $$('.admin-logout-btn', topbar).forEach(b => b.remove());
+    
+    // Insert visible logout button before the icon buttons
+    const spacer = $('.top-spacer', topbar);
+    if (spacer) {
+      const logoutBtn = document.createElement('button');
+      logoutBtn.className = 'btn btn-danger btn-sm admin-logout-btn';
+      logoutBtn.style.cssText = 'margin-left:8px;font-size:12px;padding:6px 12px;min-height:32px';
+      logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`;
+      logoutBtn.onclick = async () => {
+        if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
+        await api('/auth/logout', { method: 'POST' }); 
+        State.user = null; 
+        renderAuth();
+      };
+      spacer.after(logoutBtn);
+    }
+  }
+  
   $('#signOutBtn').innerHTML = IC('logout', 18);
   $('#signOutBtn').onclick = async () => {
     if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
     await api('/auth/logout', { method: 'POST' }); State.user = null; renderAuth();
   };
+  
   const paint = () => { $('#soundBtn').innerHTML = IC(A.sound ? 'vol' : 'volX', 18); };
   $('#soundBtn').onclick = () => { A.sound = !A.sound; localStorage.setItem('sx_admin_sound', A.sound ? 'on' : 'off'); Sound.setEnabled(A.sound); paint(); };
   Sound.setEnabled(A.sound); paint();
@@ -106,13 +136,43 @@ const V = {
         <div class="astat"><div class="k">${IC('shield', 13)} Admins</div><div class="v" style="color:var(--amber)">${A.users.filter(u => u.role === 'admin').length}</div></div>
       </div>
       <section class="section"><div class="section-head"><h2 class="section-title">${IC('users', 17)} Platform roster</h2><button class="btn btn-primary btn-sm" data-act="invite">${IC('plus', 14)} Add user</button></div>
-        <div class="filters">
-          <div class="search-wrap">${IC('search', 15)}<input class="input" id="uq" placeholder="Search name, ID, email, UPI…" value="${esc(A.filters.q)}"></div>
-          <select class="input" id="us"><option value="all">All users</option><option value="online" ${A.filters.status === 'online' ? 'selected' : ''}>Active now</option><option value="active" ${A.filters.status === 'active' ? 'selected' : ''}>Not suspended</option><option value="suspended" ${A.filters.status === 'suspended' ? 'selected' : ''}>Suspended</option><option value="admin" ${A.filters.status === 'admin' ? 'selected' : ''}>Admins</option></select>
-          <select class="input" id="uo"><option value="active">Recent activity</option><option value="earnings" ${A.filters.sort === 'earnings' ? 'selected' : ''}>Top earnings</option><option value="joined" ${A.filters.sort === 'joined' ? 'selected' : ''}>Newest</option><option value="risk" ${A.filters.sort === 'risk' ? 'selected' : ''}>Highest risk</option><option value="name" ${A.filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option></select>
+        
+        <!-- RESPONSIVE FILTER LAYOUT -->
+        <div class="user-filters-wrapper">
+          <div class="user-filters-row">
+            <div class="search-wrap flex-grow">
+              ${IC('search', 15)}
+              <input class="input" id="uq" placeholder="Search name, ID, email, UPI…" value="${esc(A.filters.q)}">
+            </div>
+          </div>
+          <div class="user-filters-row">
+            <select class="input filter-select" id="us">
+              <option value="all">All users</option>
+              <option value="online" ${A.filters.status === 'online' ? 'selected' : ''}>Active now</option>
+              <option value="active" ${A.filters.status === 'active' ? 'selected' : ''}>Not suspended</option>
+              <option value="suspended" ${A.filters.status === 'suspended' ? 'selected' : ''}>Suspended</option>
+              <option value="admin" ${A.filters.status === 'admin' ? 'selected' : ''}>Admins</option>
+            </select>
+            <select class="input filter-select" id="uo">
+              <option value="active">Recent activity</option>
+              <option value="earnings" ${A.filters.sort === 'earnings' ? 'selected' : ''}>Top earnings</option>
+              <option value="joined" ${A.filters.sort === 'joined' ? 'selected' : ''}>Newest</option>
+              <option value="risk" ${A.filters.sort === 'risk' ? 'selected' : ''}>Highest risk</option>
+              <option value="name" ${A.filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option>
+            </select>
+          </div>
         </div>
-        <div class="presence-key" style="margin-bottom:12px"><span><i class="pdot online"></i> Active</span><span><i class="pdot idle"></i> Idle</span><span><i class="pdot offline"></i> Offline</span><span><i class="pdot suspended"></i> Suspended</span>
-          <label style="margin-left:auto;display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" class="check" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all</label></div>
+        
+        <div class="presence-key" style="margin-bottom:12px;margin-top:12px">
+          <span><i class="pdot online"></i> Active</span>
+          <span><i class="pdot idle"></i> Idle</span>
+          <span><i class="pdot offline"></i> Offline</span>
+          <span><i class="pdot suspended"></i> Suspended</span>
+          <label style="margin-left:auto;display:flex;gap:7px;align-items:center;cursor:pointer">
+            <input type="checkbox" class="check" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all
+          </label>
+        </div>
+        
         ${sel.length ? `<div class="bulkbar ${active ? 'danger' : ''}"><span class="n">${sel.length} selected</span>
           ${active ? `<button class="btn btn-danger btn-sm" data-act="bulk-suspend">${IC('ban', 13)} Suspend ${active}</button>` : ''}
           ${susp ? `<button class="btn btn-primary btn-sm" data-act="bulk-restore">${IC('unlock', 13)} Reactivate ${susp}</button>` : ''}
