@@ -566,6 +566,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   accent-color: var(--green2);
   cursor: pointer;
 }
+
 /* ===== NEW PROFILE LAYOUT STYLES ===== */
 .profile-hero-section {
   display: flex;
