@@ -1,9 +1,7 @@
 /**
- * Wallet engine on Postgres. Balances are re-folded from the append-only
- * ledger inside the same transaction that writes it, under a wallet row lock.
- * All amounts are integer paise.
+ * Wallet engine on Postgres. All amounts integer paise, all timestamps integer ms.
  */
-import { q, one, tx, now, uid, getSettings } from './db.js';
+import { q, one, exec, tx, now, uid, getSettings } from './db.js';
 
 const CREDIT = new Set(['video', 'ad', 'bonus']);
 
@@ -11,7 +9,6 @@ export class LedgerError extends Error {
   constructor(message, code = 'LEDGER_ERROR', status = 400) { super(message); this.code = code; this.status = status; }
 }
 
-/** Create missing wallet rows, then lock them in deterministic order. */
 export async function lockWallets(t, userIds) {
   const ids = [...new Set(userIds.filter(Boolean))].sort();
   if (!ids.length) return ids;
@@ -62,15 +59,15 @@ async function insertLedger(t, e) {
   return e.id;
 }
 
-/** Composable credit — caller must already hold lockWallets for userId. */
 export async function creditIn(t, userId, { type, amount, description, meta = {}, sessionId = null, settle = 'available' }) {
   if (!CREDIT.has(type)) throw new LedgerError('Invalid credit type.');
   if (!Number.isInteger(amount) || amount <= 0) throw new LedgerError('Invalid reward amount.');
   const ts = now(), id = uid('TXN');
   if (settle === 'pending') {
     const secs = (await getSettings()).pending_verify_seconds;
-    await insertLedger(t, { id, userId, type, amount, status: 'pending', description, meta, sessionId, createdAt: ts, releaseAt: ts + secs * 1000 });
-    return { id, releaseAt: ts + secs * 1000, wallet: await persistWallet(t, userId) };
+    const releaseAt = ts + secs * 1000;
+    await insertLedger(t, { id, userId, type, amount, status: 'pending', description, meta, sessionId, createdAt: ts, releaseAt });
+    return { id, releaseAt, wallet: await persistWallet(t, userId) };
   }
   await insertLedger(t, { id, userId, type, amount, status: 'completed', description, meta, sessionId, createdAt: ts, releasedAt: ts });
   return { id, releaseAt: null, wallet: await persistWallet(t, userId) };
