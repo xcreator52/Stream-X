@@ -12,60 +12,48 @@ const A = {
 };
 const TABS = [['dashboard', 'Dashboard', 'chart'], ['users', 'Users', 'users'], ['settings', 'Rewards', 'sliders'], ['videos', 'Videos', 'film'], ['ads', 'Ads', 'mega'], ['withdrawals', 'Withdrawals', 'send'], ['analytics', 'Analytics', 'trend']];
 
+async function handleLogout() {
+  if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
+  try { await api('/auth/logout', { method: 'POST' }); } catch {}
+  State.user = null;
+  State.csrf = null;
+  renderAuth();
+}
+
 function chrome() {
   $('#chrome').hidden = false;
+  
+  // Sidebar navigation
   $('#sideNav').innerHTML = TABS.map(([k, l, i]) => `<a class="snav" href="#/${k}" data-nav="${k}">${IC(i, 18)} ${l}</a>`).join('');
+  
+  // Bottom nav for mobile
   $('#bottomnav').innerHTML = TABS.slice(0, 5).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 20)}<span>${l}</span></a>`).join('');
   
-  // Sidebar footer: user name + sign out button
+  // Wire up the logout button that already exists in the HTML
+  const logoutBtn = $('#adminLogoutBtn');
+  if (logoutBtn) {
+    logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`;
+    logoutBtn.onclick = handleLogout;
+  }
+  
+  // Sidebar footer: user info + sign out
   const sideFoot = $('.side-foot');
   if (sideFoot) {
     sideFoot.innerHTML = `
       <div class="card" style="padding:14px">
         <div class="fhint">Signed in as</div>
         <div style="font-weight:800;font-size:14px;margin-top:4px">${esc(State.user.name)}</div>
-        <button class="btn btn-danger btn-sm btn-block" id="sidebarLogoutBtn" style="margin-top:12px">${IC('logout', 14)} Sign out</button>
+        <button class="btn btn-ghost btn-sm btn-block" id="soundToggleSidebar" style="margin-top:10px">${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}</button>
+        <button class="btn btn-danger btn-sm btn-block" id="sidebarLogoutBtn" style="margin-top:8px">${IC('logout', 14)} Sign out</button>
       </div>`;
-    $('#sidebarLogoutBtn').onclick = async () => {
-      if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
-      await api('/auth/logout', { method: 'POST' }); 
-      State.user = null; 
-      renderAuth();
-    };
-  }
-  
-  // HEADER: Completely rebuilt — logo left, logout right, nothing else
-  const topbar = $('#topbar');
-  if (topbar) {
-    topbar.innerHTML = `
-      <a class="brand" href="#/dashboard">
-        <span class="brand-mark"><svg width="15" height="15" viewBox="0 0 24 24" fill="#04160B"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13c.8-.5.8-1.6 0-2.1L8.8 3.8C8 3.3 7 3.9 7 4.8Z"/></svg></span>
-        <span>STREAM&nbsp;<span class="x">X</span></span>
-      </a>
-      <div class="top-spacer"></div>
-      <button class="btn btn-danger btn-sm" id="headerLogoutBtn">${IC('logout', 14)} Sign out</button>`;
     
-    $('#headerLogoutBtn', topbar).onclick = async () => {
-      if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
-      await api('/auth/logout', { method: 'POST' }); 
-      State.user = null; 
-      renderAuth();
-    };
-  }
-  
-  // Sound toggle in sidebar
-  const sidebar = $('#sidebar');
-  if (sidebar && !$('#soundToggleSidebar')) {
-    const div = document.createElement('div');
-    div.style.cssText = 'padding:0 14px;margin-top:10px';
-    div.innerHTML = `<button class="btn btn-ghost btn-sm btn-block" id="soundToggleSidebar">${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}</button>`;
-    sidebar.insertBefore(div, sideFoot);
     $('#soundToggleSidebar').onclick = () => { 
       A.sound = !A.sound; 
       localStorage.setItem('sx_admin_sound', A.sound ? 'on' : 'off'); 
       Sound.setEnabled(A.sound); 
       $('#soundToggleSidebar').innerHTML = `${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}`;
     };
+    $('#sidebarLogoutBtn').onclick = handleLogout;
   }
   
   Sound.setEnabled(A.sound);
