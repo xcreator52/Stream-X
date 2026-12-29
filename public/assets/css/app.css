@@ -320,8 +320,6 @@ a.sponsor-card:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)
 .ustat .v{font-size:13px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
 .uacts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media(min-width:960px){.urow{grid-template-columns:22px 46px minmax(0,1fr) auto auto}.ustats{grid-column:auto;border-top:none;padding-top:0}.uacts{grid-column:auto;justify-content:flex-end}}
-.presence-key{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--text3);font-weight:600;align-items:center}
-.presence-key span{display:inline-flex;align-items:center;gap:6px}
 .arow{display:grid;grid-template-columns:76px 1fr;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;align-items:center}
 .arow .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:10px}
 @media(min-width:900px){.arow{grid-template-columns:76px 1fr auto}.arow .acts{grid-column:auto;border-top:none;padding-top:0;justify-content:flex-end}}
@@ -394,6 +392,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 .hue-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #111}
 @media(max-width:379px){.balance-chip .chip-amt{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
 /* ===== ADMIN USER FILTERS RESPONSIVE ===== */
 .user-filters-wrapper {
   display: flex;
@@ -438,16 +437,6 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
     min-width: unset;
     width: 100%;
   }
-  
-  .presence-key {
-    flex-direction: column;
-    align-items: flex-start !important;
-    gap: 8px !important;
-  }
-  
-  .presence-key label {
-    margin-left: 0 !important;
-  }
 }
 
 /* Visible admin logout button */
@@ -477,4 +466,89 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+/* ===== PRESENCE KEY HORIZONTAL LAYOUT ===== */
+.presence-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  margin-top: 12px;
+}
+
+.presence-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text2);
+  font-weight: 600;
+}
+
+.presence-key > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text2);
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .presence-key {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  
+  .presence-key > span {
+    font-size: 10.5px;
+  }
+  
+  .presence-key > label {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ===== CIRCLE AVATAR FIX ===== */
+.uav .avatar {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1 !important;
+  width: 46px !important;
+  height: 46px !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+
+.uav .avatar svg {
+  border-radius: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: block !important;
+}
+
+/* Ensure all avatar containers are circular */
+.avatar {
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.avatar svg {
+  border-radius: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
 }
