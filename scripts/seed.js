@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings, DEFAULT_SETTINGS } from '../src/db.js';
-import { config } from '../src/config.js';
+import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings } from '../src/db.js';
+import { config, DEFAULT_SETTINGS } from '../src/config.js';
 import { hashPassword } from '../src/security.js';
 import { creditAvailable } from '../src/ledger.js';
 
