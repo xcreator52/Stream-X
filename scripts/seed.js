@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings, DEFAULT_SETTINGS } from '../src/db.js';
-import { config } from '../src/config.js';
+import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings } from '../src/db.js';
+import { config, DEFAULT_SETTINGS } from '../src/config.js';
 import { hashPassword } from '../src/security.js';
 import { creditAvailable } from '../src/ledger.js';
 
@@ -59,8 +59,7 @@ export async function seed({ reset = false } = {}) {
     const { user, created } = await makeUser({
       id: uid('SX'), email, name, passwordHash: hashPassword('Demo@12345'), role: 'user',
       avatar, country, cohort: coh,
-      createdAt: ts - Math.floor((20 + Math.random() * 30) * 86400000),
-      lastActiveAt: ts - ago
+      createdAt: ts - (20 + Math.random() * 30) * 86400000, lastActiveAt: ts - ago
     });
     if (created) {
       await creditAvailable(user.id, {
@@ -96,8 +95,7 @@ export async function seed({ reset = false } = {}) {
        VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL,$7,NULL,TRUE,$8,$9,$10) ON CONFLICT (id) DO NOTHING`,
       ['v' + (i + 1), title, cat, dur, theme, seedVal,
        'Procedurally rendered demo stream. Set source_url to a real MP4 to play actual footage.',
-       views, i + 1, ts - Math.floor(ageDays * 86400000)]
-    );
+       views, i + 1, ts - ageDays * 86400000]);
   }
 
   const ads = [
@@ -113,8 +111,7 @@ export async function seed({ reset = false } = {}) {
     await exec(
       `INSERT INTO ads (id,advertiser,tagline,duration_seconds,hue,pattern,creative_type,creative_url,destination_url,reward_paise,enabled,start_date,end_date,created_at)
        VALUES ($1,$2,$3,$4,$5,$6,'generated',NULL,$7,NULL,TRUE,NULL,NULL,$8) ON CONFLICT (id) DO NOTHING`,
-      ['a' + (i + 1), advertiser, tagline, dur, hue, pattern, dest || null, ts - (8 - i) * 86400000]
-    );
+      ['a' + (i + 1), advertiser, tagline, dur, hue, pattern, dest || null, ts - (8 - i) * 86400000]);
   }
 
   if (customer.created) {
@@ -140,7 +137,7 @@ const invokedDirectly = process.argv[1] &&
 
 if (invokedDirectly) {
   try {
-    await seed({ reset: process.argv.includes('--reset') });
+    const result = await seed({ reset: process.argv.includes('--reset') });
     console.log('\nSeed complete.');
     console.log('  Admin    →', config.seed.adminEmail, '/', config.seed.adminPassword, '→ /admin.html');
     console.log('  Customer →', config.seed.userEmail, '/', config.seed.userPassword, '→ /users.html');
