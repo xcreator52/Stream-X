@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 if (!config.databaseUrl) {
-  console.error('FATAL: DATABASE_URL is not set. Copy the Supabase "Session pooler" connection string into .env.');
+  console.error('FATAL: DATABASE_URL is not set.');
   process.exit(1);
 }
 if (!/^postgres(ql)?:\/\//.test(config.databaseUrl)) {
@@ -57,10 +57,7 @@ if (!/^postgres(ql)?:\/\//.test(config.databaseUrl)) {
   process.exit(1);
 }
 if (!config.jwtSecret || config.jwtSecret.length < 24 || config.jwtSecret.startsWith('change-me')) {
-  if (prod) {
-    console.error('FATAL: JWT_SECRET must be a long random value in production.');
-    process.exit(1);
-  }
+  if (prod) { console.error('FATAL: JWT_SECRET must be a long random value in production.'); process.exit(1); }
   config.jwtSecret = 'dev-only-insecure-secret-change-me-0123456789';
-  console.warn('[config] Using an insecure development JWT_SECRET. Set JWT_SECRET in .env.');
+  console.warn('[config] Using an insecure development JWT_SECRET.');
 }
