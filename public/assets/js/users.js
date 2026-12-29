@@ -11,7 +11,9 @@ const App = {
   wallet: null, settings: null, transactions: [], withdrawals: [],
   prefs: JSON.parse(localStorage.getItem('sx_prefs') || '{"sound":true,"pureBlack":true,"notifRewards":true}'),
   explore: { q: '', cat: 'All' }, txf: { type: 'all', status: 'all', q: '' },
-  dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {}
+  dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
+  authMode: 'login', // Track which tab is active
+  backgroundRefresh: null // Interval handle for polling
 };
 
 const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Rewards', 'gift'], ['profile', 'Profile', 'user']];
@@ -35,7 +37,26 @@ function buildChrome() {
   $('#signOutBtn').innerHTML = IC('logout', 18);
   $('#signOutBtn').onclick = async () => {
     if (!await UI.confirm({ title: 'Sign out?', message: 'You will need to sign in again to continue earning.', confirmLabel: 'Sign out', icon: 'logout' })) return;
-    await api('/auth/logout', { method: 'POST' }); State.user = null; location.hash = ''; renderAuth();
+    await api('/auth/logout', { method: 'POST' });
+    
+    // Clear all state and show login immediately
+    State.user = null;
+    State.csrf = null;
+    State.wallet = null;
+    App.wallet = null;
+    App.settings = null;
+    App.transactions = [];
+    App.withdrawals = [];
+    App.videos = [];
+    App.ads = [];
+    App.dirty = false;
+    
+    // Stop any background refresh
+    if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+    App.backgroundRefresh = null;
+    
+    // Show login form
+    renderAuth('login');
   };
   $('#soundBtn').onclick = () => { App.prefs.sound = !App.prefs.sound; savePrefs(); if (App.prefs.sound) Sound.click(); };
   paintSound();
@@ -65,17 +86,42 @@ async function loadCatalog() {
 async function loadTransactions() { App.transactions = (await api('/wallet/transactions')).transactions; }
 async function loadWithdrawals() { App.withdrawals = (await api('/wallet/withdrawals')).withdrawals; }
 
+/** Background polling: silently refresh wallet + catalog every 5 seconds when logged in */
+function startBackgroundRefresh() {
+  if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+  App.backgroundRefresh = setInterval(async () => {
+    if (!State.user) return;
+    try {
+      const beforePending = App.wallet?.pending || 0;
+      
+      // Refresh wallet & catalog in parallel
+      await Promise.all([loadWallet(), loadCatalog()]);
+      
+      // If pending rewards decreased, notify user
+      if (beforePending > 0 && App.wallet.pending < beforePending) {
+        await loadTransactions();
+        Sound.coin();
+        if (App.prefs.notifRewards) UI.toast('success', 'Reward verified!', 'Pending earnings moved to your available balance.');
+      }
+      
+      // Mark as needing re-render but don't force it unless on relevant page
+      App.dirty = true;
+    } catch (e) { /* Silent fail - network hiccup */ }
+  }, 5000);
+}
+
 function suspensionBanner() {
   const s = State.user?.suspension; if (!s) return '';
   return `<div class="suspend-banner reveal" style="--d:0" role="status">
     <span class="sb-ic">${IC('ban', 19)}</span>
     <div class="sb-body"><div class="sb-t">Account suspended — earning &amp; withdrawals paused</div>
-      <div class="sb-s">${esc(s.reason || 'Suspended')}${s.note ? ' · ' + esc(s.note) : ''} · ${s.until ? `Restores in <b class="cd-chip" data-cd="${s.until}">…</b>` : 'Contact support to restore access.'}</div></div>
+      <div class="sb-s">${esc(s.reason || 'Suspended')} · ${s.until ? `Restores in <b class="cd-chip" data-cd="${s.until}">…</b>` : 'Contact support to restore access.'}</div></div>
   </div>`;
 }
 
 /* ---------- auth ---------- */
 function renderAuth(mode = 'login') {
+  App.authMode = mode;
   $('#chrome').hidden = true;
   document.title = 'STREAM X — Sign in';
   $('#main').innerHTML = `<div class="auth-wrap">
@@ -103,7 +149,15 @@ function renderAuth(mode = 'login') {
     try {
       const d = await api(mode === 'login' ? '/auth/login' : '/auth/register', { method: 'POST', body });
       State.user = d.user; State.csrf = d.csrf; State.wallet = d.wallet;
-      Sound.success(); await boot();
+      Sound.success(); 
+      
+      // Build chrome and start background refresh AFTER successful login
+      savePrefs(); buildChrome();
+      await Promise.all([loadWallet(), loadCatalog(), loadTransactions()]);
+      startBackgroundRefresh(); // <-- NEW
+      
+      if (!location.hash) history.replaceState(null, '', '#/home');
+      render();
     } catch (err) {
       btn.disabled = false;
       if (err.fields) for (const [k, v] of Object.entries(err.fields)) { const n = $(`[data-err="${k}"]`); if (n) n.textContent = v; }
@@ -301,7 +355,9 @@ async function startWatch(id) {
         statusEl.innerHTML = `${fmtP(r.reward)} added to your wallet. <span class="mono">${esc(r.transactionId)}</span>`;
         Sound.success();
         if (App.prefs.notifRewards) UI.toast('success', 'Video completed!', `${fmtP(r.reward)} added to your wallet.`);
-        await Promise.all([loadWallet(), loadTransactions(), loadCatalog()]);
+        
+        // Silently refresh wallet & transactions in background
+        await Promise.all([loadWallet(), loadTransactions()]);
         App.dirty = true;
       } else if (r.blocked) {
         statusEl.textContent = r.reason;
@@ -372,6 +428,8 @@ async function openAd(adId) {
       panel.innerHTML = `<div class="earn-row"><div class="earn-info"><div class="k" style="color:var(--mint)">Reward claimed</div><div class="v">+${fmtP(r.reward)} pending</div><div class="s">Verifies in ${App.settings.pendingVerifySeconds}s · <span class="mono">${esc(r.transactionId)}</span></div></div>${IC('checkCircle', 34, 'pos')}</div>
         <div style="display:flex;gap:9px;margin-top:13px"><button class="btn btn-ghost btn-sm" data-close2>Done</button></div>`;
       $('[data-close2]', dlg).onclick = () => UI.closeModal();
+      
+      // Silently refresh everything after claiming
       await Promise.all([loadWallet(), loadTransactions(), loadCatalog()]);
       App.dirty = true;
     } catch (e) { btn.disabled = false; UI.toast('error', 'Claim failed', e.message); }
@@ -551,29 +609,17 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', () => { UI.closeModal(true); render(); });
 document.addEventListener('sx:modal-closed', () => { if (App.dirty && !isTyping()) render(); });
 
-setInterval(async () => {
-  tickCountdowns();
-  if (!State.user) return;
-  try {
-    const before = App.wallet?.pending || 0;
-    await loadWallet();
-    if (before > 0 && App.wallet.pending < before) {
-      await loadTransactions(); Sound.coin();
-      if (App.prefs.notifRewards) UI.toast('success', 'Reward verified', 'Pending earnings moved to your available balance.');
-      App.dirty = true;
-    }
-  } catch {}
-  if (App.dirty && !UI.hasLayer() && !isTyping() && App.route !== 'watch') render();
-}, 5000);
-
+// Presence beacon
 setInterval(() => { if (State.user) api('/earn/presence', { method: 'POST' }).catch(() => {}); }, 30000);
 
 async function boot() {
   try { await refreshSession(); } catch {}
-  if (!State.user) { renderAuth(); return; }
+  if (!State.user) { renderAuth('login'); return; }
   if (State.user.role === 'admin') { location.replace('/admin.html'); return; }
   savePrefs(); buildChrome();
   await Promise.all([loadWallet(), loadCatalog(), loadTransactions()]);
+  startBackgroundRefresh(); // <-- NEW: starts silent polling
+  
   if (!location.hash) history.replaceState(null, '', '#/home');
   render();
 }
