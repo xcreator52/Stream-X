@@ -29,7 +29,9 @@ if (config.seedOnBoot) {
   const { seed } = await import('../scripts/seed.js');
   const r = await seed({});
   console.log('[seed] boot seed complete — admin:', config.seed.adminEmail, '| customer:', config.seed.userEmail);
-  if (r.createdAdmin || r.createdCustomer) console.log('[seed] CHANGE THE SEED PASSWORDS, then set SEED_ON_BOOT=false.');
+  if (r.createdAdmin || r.createdCustomer) {
+    console.log('[seed] New accounts created. CHANGE THE SEED PASSWORDS, then set SEED_ON_BOOT=false.');
+  }
 }
 
 const app = express();
@@ -91,23 +93,32 @@ app.get('*', (_req, res) => res.sendFile(path.join(config.publicDir, 'users.html
 
 app.use(errorHandler);
 
+// Background settlement: pending rewards mature, timed suspensions expire.
+// All timestamps compared are already BIGINT integers from the DB.
 let sweeping = false;
 const sweeper = setInterval(async () => {
   if (sweeping) return;
   sweeping = true;
   try {
     await releaseDue();
-    await exec(`UPDATE users SET status='active', susp_reason=NULL, susp_note=NULL, susp_at=NULL, susp_until=NULL, susp_by=NULL
-                WHERE status='suspended' AND susp_until IS NOT NULL AND susp_until <= $1`, [now()]);
+    await exec(
+      `UPDATE users SET status='active', susp_reason=NULL, susp_note=NULL,
+       susp_at=NULL, susp_until=NULL, susp_by=NULL
+       WHERE status='suspended' AND susp_until IS NOT NULL AND susp_until <= $1`,
+      [now()]
+    );
   } catch (err) { console.error('[sweeper]', err.message); }
   finally { sweeping = false; }
 }, 5000);
 
 const server = app.listen(config.port, () => {
   console.log(`STREAM X [${config.env}] listening on port ${config.port}`);
-  console.log(`  Secure cookies: ${config.cookieSecure} · pool max: ${config.poolMax}`);
+  console.log(`  Database: Supabase Postgres (session pooler)`);
+  console.log(`  Secure cookies: ${config.cookieSecure}`);
   console.log(`  Customer app → /users.html   Admin console → /admin.html`);
-  if (config.isProd && !config.cookieSecure) console.warn('  WARNING: production without COOKIE_SECURE=true.');
+  if (config.isProd && !config.cookieSecure) {
+    console.warn('  WARNING: production without COOKIE_SECURE=true.');
+  }
 });
 
 async function shutdown(signal) {
