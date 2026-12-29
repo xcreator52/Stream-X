@@ -394,3 +394,87 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 .hue-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #111}
 @media(max-width:379px){.balance-chip .chip-amt{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* ===== ADMIN USER FILTERS RESPONSIVE ===== */
+.user-filters-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.user-filters-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.user-filters-row .search-wrap.flex-grow {
+  flex: 1;
+  min-width: 200px;
+}
+
+.user-filters-row .filter-select {
+  width: auto;
+  min-width: 140px;
+  font-size: 13px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .user-filters-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .user-filters-row .search-wrap.flex-grow {
+    min-width: unset;
+    width: 100%;
+  }
+  
+  .user-filters-row .filter-select {
+    min-width: unset;
+    width: 100%;
+  }
+  
+  .presence-key {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  
+  .presence-key label {
+    margin-left: 0 !important;
+  }
+}
+
+/* Visible admin logout button */
+.admin-logout-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  #topbar {
+    padding-left: 10px;
+    padding-right: 10px;
+    gap: 6px;
+  }
+  
+  .admin-logout-btn {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+  }
+  
+  .brand-tag {
+    display: none; /* Hide ADMIN badge on very small screens */
+  }
+  
+  #whoami {
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
