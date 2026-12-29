@@ -1,38 +1,41 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { pool, one, exec, now, uid, ensureWallet, ensureDefaultSettings } from '../src/db.js';
-import { config, DEFAULT_SETTINGS } from '../src/config.js';
+import { db, now, uid, ensureWallet, DEFAULT_SETTINGS } from '../src/db.js';
+import { config } from '../src/config.js';
 import { hashPassword } from '../src/security.js';
 import { creditAvailable } from '../src/ledger.js';
 
-export async function seed({ reset = false } = {}) {
-  await ensureDefaultSettings();
+// Alias db → pool for backward compat with seed script
+const db = await import('../src/db.js').then(m => m.pool);
 
+export async function seed({ reset = false } = {}) {
   if (reset) {
     await exec(`TRUNCATE audit_log, withdrawals, ledger, watch_sessions, daily_claims,
                 daily_counters, auth_sessions, wallets, users, videos, ads RESTART IDENTITY CASCADE`);
     console.log('[seed] Cleared existing rows.');
   }
 
-  const ts = now();
-  const INSERT = `INSERT INTO users
+  const ts = now(); // ← integer, guaranteed by db.js now()
+  const INSERT_USER = `INSERT INTO users
     (id,email,name,password_hash,role,avatar,upi_id,country,cohort,device,status,notes,risk_score,created_at,last_active_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Web','active','',0,$10,$11)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active','',0,$11,$12)
     ON CONFLICT (email) DO NOTHING`;
 
   async function makeUser(o) {
-    const before = await one('SELECT id FROM users WHERE email=$1', [o.email]);
-    await exec(INSERT, [o.id, o.email, o.name, o.passwordHash, o.role, o.avatar ?? 0,
-      o.upiId ?? null, o.country ?? 'IN', o.cohort ?? 'Standard', o.createdAt, o.lastActiveAt]);
-    const user = await one('SELECT * FROM users WHERE email=$1', [o.email]);
+    const row = { device: 'Web', cohort: 'Standard', country: 'IN', avatar: 0, upi_id: null, ...o };
+    const info = await exec(INSERT_USER, [
+      row.id, row.email, row.name, row.passwordHash, row.role, row.avatar,
+      row.upi_id, row.country, row.cohort, row.device, row.createdAt, row.lastActiveAt
+    ]);
+    const user = await one('SELECT * FROM users WHERE email=$1', [row.email]);
     await ensureWallet(user.id);
-    return { user, created: !before };
+    return { user, created: info > 0 };
   }
 
   const admin = await makeUser({
     id: 'SX-ADMIN', email: config.seed.adminEmail, name: 'Stream X Admin',
     passwordHash: hashPassword(config.seed.adminPassword), role: 'admin', avatar: 6,
-    cohort: 'QA', createdAt: ts - 90 * 86400000, lastActiveAt: ts
+    country: 'IN', cohort: 'QA', createdAt: ts - 90 * 86400000, lastActiveAt: ts
   });
   const customer = await makeUser({
     id: 'SX-DEMO', email: config.seed.userEmail, name: 'Aarav Sharma',
@@ -54,7 +57,7 @@ export async function seed({ reset = false } = {}) {
     const { user, created } = await makeUser({
       id: uid('SX'), email, name, passwordHash: hashPassword('Demo@12345'), role: 'user',
       avatar, country, cohort: coh,
-      createdAt: ts - (20 + Math.random() * 30) * 86400000, lastActiveAt: ts - ago
+      createdAt: ts - Math.floor((20 + Math.random() * 30) * 86400000), lastActiveAt: ts - ago
     });
     if (created) {
       await creditAvailable(user.id, { type: 'bonus', amount: 5000 + Math.floor(Math.random() * 20) * 500, description: 'Welcome bonus', meta: { kind: 'bonus' } });
@@ -83,7 +86,7 @@ export async function seed({ reset = false } = {}) {
        VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL,$7,NULL,TRUE,$8,$9,$10) ON CONFLICT (id) DO NOTHING`,
       ['v' + (i + 1), title, cat, dur, theme, seedVal,
        'Procedurally rendered demo stream. Set source_url to a real MP4 to play actual footage.',
-       views, i + 1, ts - ageDays * 86400000]);
+       views, i + 1, ts - Math.floor(ageDays * 86400000)]);
   }
 
   const ads = [
@@ -112,7 +115,7 @@ export async function seed({ reset = false } = {}) {
 const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (invokedDirectly) {
   try {
-    await seed({ reset: process.argv.includes('--reset') });
+    const result = await seed({ reset: process.argv.includes('--reset') });
     console.log('\nSeed complete.');
     console.log('  Admin    →', config.seed.adminEmail, '/', config.seed.adminPassword, '→ /admin.html');
     console.log('  Customer →', config.seed.userEmail, '/', config.seed.userPassword, '→ /users.html');
