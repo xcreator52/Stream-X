@@ -146,8 +146,17 @@ const V = {
             <select class="input filter-select" id="uo"><option value="active">Recent activity</option><option value="earnings" ${A.filters.sort === 'earnings' ? 'selected' : ''}>Top earnings</option><option value="joined" ${A.filters.sort === 'joined' ? 'selected' : ''}>Newest</option><option value="risk" ${A.filters.sort === 'risk' ? 'selected' : ''}>Highest risk</option><option value="name" ${A.filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option></select>
           </div>
         </div>
-        <div class="presence-key" style="margin-bottom:12px;margin-top:12px"><span><i class="pdot online"></i> Active</span><span><i class="pdot idle"></i> Idle</span><span><i class="pdot offline"></i> Offline</span><span><i class="pdot suspended"></i> Suspended</span>
-          <label style="margin-left:auto;display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" class="check" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all</label></div>
+        <!-- NEW: Clickable Presence Filter Buttons -->
+        <div class="presence-filters">
+          <button class="presence-filter-btn active" data-presence="all">All</button>
+          <button class="presence-filter-btn" data-presence="online"><span class="pdot"></span> Active</button>
+          <button class="presence-filter-btn" data-presence="idle"><span class="pdot"></span> Idle</button>
+          <button class="presence-filter-btn" data-presence="offline"><span class="pdot"></span> Offline</button>
+          <button class="presence-filter-btn" data-presence="suspended"><span class="pdot"></span> Suspended</button>
+          <label class="select-all-label">
+            <input type="checkbox" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all
+          </label>
+        </div>
         ${sel.length ? `<div class="bulkbar ${active ? 'danger' : ''}"><span class="n">${sel.length} selected</span>
           ${active ? `<button class="btn btn-danger btn-sm" data-act="bulk-suspend">${IC('ban', 13)} Suspend ${active}</button>` : ''}
           ${susp ? `<button class="btn btn-primary btn-sm" data-act="bulk-restore">${IC('unlock', 13)} Reactivate ${susp}</button>` : ''}
@@ -492,6 +501,24 @@ document.addEventListener('change', e => {
   else if (t.dataset.usel) { t.checked ? A.sel.add(t.dataset.usel) : A.sel.delete(t.dataset.usel); render(); }
   else if (t.id === 'wAll') { const p = A.withdrawals.filter(w => w.status === 'processing'); t.checked ? p.forEach(w => A.wdSel.add(w.id)) : A.wdSel.clear(); render(); }
   else if (t.dataset.wsel) { t.checked ? A.wdSel.add(t.dataset.wsel) : A.wdSel.delete(t.dataset.wsel); render(); }
+});
+
+// NEW: Event listener for clickable presence filter buttons
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.presence-filter-btn');
+  if (!btn) return;
+  
+  // Remove active class from all buttons
+  $$('.presence-filter-btn').forEach(b => b.classList.remove('active'));
+  // Add active class to clicked button
+  btn.classList.add('active');
+  
+  // Update filter state
+  const presence = btn.dataset.presence;
+  A.filters.status = presence === 'all' ? 'all' : presence;
+  
+  // Re-render the user list
+  render();
 });
 
 const searchUsers = debounce(async v => {
