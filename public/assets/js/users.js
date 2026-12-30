@@ -1,4 +1,4 @@
-/* STREAM X — customer app. No admin links or admin code paths exist here. */
+/* STREAM X — customer app. */
 import {
   $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -15,7 +15,8 @@ const App = {
   authMode: 'login', backgroundRefresh: null
 };
 
-const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Rewards', 'gift'], ['profile', 'Profile', 'user']];
+// CHANGED: "Rewards" → "Wallet" in NAV array
+const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Wallet', 'wallet'], ['profile', 'Profile', 'user']];
 
 function savePrefs() {
   localStorage.setItem('sx_prefs', JSON.stringify(App.prefs));
@@ -34,7 +35,6 @@ function buildChrome() {
     + `<div class="sdiv"></div><div class="slabel">ACCOUNT</div><a class="snav" href="#/transactions" data-nav="transactions">${IC('history', 18)} Transaction History</a>`;
   $('#bottomnav').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 21)}<span>${l}</span></a>`).join('');
   
-  // Logout Logic
   $('#signOutBtn').onclick = async () => {
     if (!await UI.confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', icon: 'logout' })) return;
     await api('/auth/logout', { method: 'POST' });
@@ -159,7 +159,7 @@ const Views = {
     const pend = App.transactions.filter(t => t.status === 'pending').sort((a, b) => a.releaseAt - b.releaseAt);
     const recent = App.transactions.slice(0, 4);
     const eligible = [...App.videos].sort((a, b) => (b.earnedToday ? 0 : 1) - (a.earnedToday ? 0 : 1)).slice(0, 8);
-    return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Rewards</h1><div class="page-sub">Watch, earn & withdraw.</div></div>
+    return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Wallet</h1><div class="page-sub">Watch, earn & withdraw.</div></div>
         <a class="btn btn-ghost btn-sm" href="#/transactions">${IC('history', 15)} History</a></div>
       <section class="wallet-card reveal" style="--d:1">
         <div class="wallet-top"><span class="wallet-lbl">${IC('wallet', 14)} TOTAL AVAILABLE EARNINGS</span></div>
@@ -199,73 +199,98 @@ const Views = {
   },
   profile() {
     const u = State.user, w = App.wallet;
-    const sw = (key, label, sub, icon) => `<div class="setting-row"><span class="set-ic">${IC(icon, 17)}</span><div class="grow"><div class="st">${label}</div><div class="ss">${sub}</div></div><button class="switch" role="switch" aria-checked="${App.prefs[key]}" data-pref="${key}" aria-label="${label}"></button></div>`;
-    
-    return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Profile</h1><div class="page-sub">Your account & preferences.</div></div></div>
-      
-      <!-- NEW UNIFIED PROFILE CARD -->
-      <section class="card reveal" style="--d:1;padding:0;overflow:hidden;border:none;background:transparent">
+    const prefRow = (key, label, sub, icon) => `
+      <div class="pref-row">
+        <span class="pr-icon">${IC(icon, 18)}</span>
+        <div class="pr-text"><div class="pt-title">${label}</div><div class="pt-sub">${sub}</div></div>
+        <button class="switch" role="switch" aria-checked="${App.prefs[key]}" data-pref="${key}" aria-label="${label}"></button>
+      </div>`;
+
+    // NO page-head — card starts immediately from top
+    return `
+      <!-- PROFILE HEADER CARD — starts from top, full bleed -->
+      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0 0 20px 20px;padding:20px 20px 24px">
         
-        <!-- Top Header Section -->
-        <div class="profile-hero-section">
-          <div class="ph-left">
-            <span class="avatar-lg">${avatarSVG(u.avatar, 64)}</span>
-            <div class="ph-info">
-              <div class="ph-name">${esc(u.name)}</div>
-              <div class="ph-meta">
-                <span class="chip ${u.suspension ? 'chip-red' : 'chip-green'}" style="font-size:10px;padding:2px 8px">${IC(u.suspension ? 'ban' : 'checkCircle', 10)} ${u.suspension ? 'Suspended' : 'Active'}</span>
-                <span class="ph-id mono">${esc(u.id)}</span>
-              </div>
-            </div>
+        <div class="pm-header">
+          <div class="pm-avatar-wrap">
+            <span class="avatar-xl">${avatarSVG(u.avatar, 72)}</span>
+            <button class="avatar-edit-badge" data-act="edit-profile" aria-label="Change photo">${IC('camera', 12)}</button>
           </div>
-          <button class="btn btn-ghost btn-sm ph-edit" data-act="edit-profile">${IC('edit', 14)} Edit</button>
+          <div class="pm-info">
+            <div class="pm-name">${esc(u.name)}</div>
+            <div class="pm-status">
+              <span class="status-pill ${u.suspension ? 'red' : 'green'}">
+                <i class="dot"></i> ${u.suspension ? 'Suspended' : 'Active'}
+              </span>
+              <span class="pm-id mono">${esc(u.id)}</span>
+            </div>
+            <div class="pm-email">${esc(u.email)}</div>
+            <div class="pm-meta">Member since ${new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</div>
+          </div>
+          <button class="btn btn-outline pm-edit-btn" data-act="edit-profile">${IC('edit', 14)} Edit</button>
         </div>
 
-        <!-- Unified Wallet Canvas -->
-        <div class="unified-wallet-card">
-          <div class="uw-header">
-            <span class="uw-label">${IC('wallet', 14)} CURRENT BALANCE</span>
-            <span class="uw-action" data-act="withdraw">Withdraw ${IC('chevR', 12)}</span>
-          </div>
-          <div class="uw-amount">
-            <span class="cur">₹</span><span class="val">${Math.floor(w.available / 100).toLocaleString('en-IN')}<small>.${String(w.available % 100).padStart(2, '0')}</small></span>
-          </div>
-          <div class="uw-stats">
-            <div class="uw-stat">
-              <span class="k">Lifetime Earned</span>
-              <span class="v pos">${fmtP(w.lifetime)}</span>
+        <!-- WALLET STRIP — full width inside card -->
+        <div class="wallet-strip">
+          <div class="ws-col primary">
+            <div class="ws-icon bg-mint">${IC('wallet', 16)}</div>
+            <div class="ws-data">
+              <span class="ws-label">Available</span>
+              <span class="ws-val pos">${fmtP(w.available)}</span>
             </div>
-            <div class="uw-divider"></div>
-            <div class="uw-stat">
-              <span class="k">Total Withdrawn</span>
-              <span class="v neg">${fmtP(w.withdrawn)}</span>
+          </div>
+          <div class="ws-divider"></div>
+          <div class="ws-col secondary">
+            <div class="ws-icon bg-gold">${IC('trophy', 16)}</div>
+            <div class="ws-data">
+              <span class="ws-label">Total Earnings</span>
+              <span class="ws-val">${fmtP(w.lifetime)}</span>
+            </div>
+          </div>
+          <div class="ws-divider"></div>
+          <div class="ws-col tertiary">
+            <div class="ws-icon bg-purple">${IC('arrowUR', 16)}</div>
+            <div class="ws-data">
+              <span class="ws-label">Withdrawn</span>
+              <span class="ws-val">${fmtP(w.withdrawn)}</span>
             </div>
           </div>
         </div>
-
-        <!-- Settings List Container -->
-        <div class="settings-list-card">
-           <div class="slc-header">${IC('sliders', 16)} Preferences</div>
-           ${sw('notifRewards', 'Reward notifications', 'Toasts when rewards credit', 'gift')}
-           ${sw('pureBlack', 'Pure black theme', 'Off = dim charcoal', 'moon')}
-           ${sw('sound', 'Sound effects', 'Clicks, chimes & ticks', 'vol')}
-           
-           <div class="setting-row" style="border-top:1px solid var(--line);margin-top:8px;padding-top:16px">
-             <span class="set-ic">${IC('lock', 17)}</span>
-             <div class="grow"><div class="st">Change password</div><div class="ss">Signs out other devices</div></div>
-             <button class="btn btn-ghost btn-sm" data-act="change-pass">Update</button>
-           </div>
-        </div>
-
       </section>
 
-      <!-- Withdrawals List -->
-      <section class="card reveal" style="--d:2;margin-top:14px">
-        <div class="section-head" style="margin-bottom:2px"><h2 class="section-title">${IC('send', 16)} Withdrawal History</h2><button class="link-more" data-act="withdraw">New Request ${IC('chevR', 14)}</button></div>
-        ${App.withdrawals.length ? `<div class="rowlist">${App.withdrawals.slice(0, 5).map(x => `<div class="list-item"><span class="tx-ic withdrawal">${IC('arrowUR', 17)}</span><div class="grow"><div class="li-title num">${fmtP(x.amount)}</div><div class="li-sub mono">${esc(x.upiId)} · ${fmtDateTime(x.createdAt)}</div>${x.reason ? `<div class="li-sub" style="color:#FF8A94">${esc(x.reason)}</div>` : ''}</div><span class="chip st-${x.status === 'approved' ? 'completed' : x.status === 'rejected' ? 'failed' : 'processing'}">${x.status}</span></div>`).join('')}</div>` : '<p class="fhint">No withdrawal requests yet.</p>'}
+      <!-- PREFERENCES SECTION -->
+      <section class="prefs-container reveal" style="--d:1;margin-top:16px">
+        <div class="pc-header">
+          <span class="pc-icon">${IC('sliders', 18)}</span>
+          <h3>Preferences</h3>
+        </div>
+        <div class="pc-list">
+          ${prefRow('notifRewards', 'Reward notifications', 'Toasts when rewards credit or verify', 'bell')}
+          ${prefRow('pureBlack', 'Pure black theme', 'Off = dim charcoal', 'moon')}
+          ${prefRow('sound', 'Sound effects', 'Clicks, chimes & ticks', 'vol')}
+          <div class="pref-row clickable" data-act="change-pass">
+            <span class="pr-icon shield">${IC('lock', 18)}</span>
+            <div class="pr-text"><div class="pt-title">Change password</div><div class="pt-sub">Signs out your other devices</div></div>
+            <span class="chevron">${IC('chevR', 16)}</span>
+          </div>
+        </div>
       </section>
+
+      <!-- WITHDRAWAL HISTORY -->
+      ${App.withdrawals.length ? `<section class="card compact-history reveal" style="--d:2;margin-top:16px">
+        <div class="section-head" style="margin-bottom:8px"><h2 class="section-title" style="font-size:14px">${IC('history', 15)} Recent Withdrawals</h2></div>
+        <div class="rowlist">
+          ${App.withdrawals.slice(0, 3).map(x => `
+            <div class="mini-tx-item">
+              <span class="mti-amt num">${fmtP(x.amount)}</span>
+              <span class="mti-date">${fmtDateTime(x.createdAt)}</span>
+              <span class="chip st-${x.status === 'approved' ? 'completed' : x.status === 'rejected' ? 'failed' : 'processing'}" style="font-size:9px;padding:2px 6px">${x.status}</span>
+            </div>`).join('')}
+        </div>
+        <a href="#/transactions" class="view-all-link">View full history ${IC('chevR', 12)}</a>
+      </section>` : ''}
       
-      <p class="footnote reveal" style="--d:3">Rewards, ads and UPI payouts in this deployment are simulated.<br>No real money moves. Do not enter real banking credentials.</p>`;
+      <p class="footnote reveal" style="--d:3">Simulated environment. No real money moves.</p>`;
   },
   watch(id) {
     const back = `<div class="reveal" style="--d:0;margin-bottom:10px"><button class="link-more" data-act="back">${IC('arrowL', 15)} Back</button></div>`;
@@ -275,7 +300,6 @@ const Views = {
     if (!v) return `<div class="watch-wrap">${back}
       <div class="card"><div class="empty"><div class="empty-ic">${IC('ban', 26)}</div><h4>Video unavailable</h4><p>It may have been removed.</p><a class="btn btn-primary btn-sm" href="#/home">Browse videos</a></div></div></div>`;
     
-    // Auto-shuffle recommendations without manual button
     const others = shuffle(App.videos.filter(x => x.id !== id));
     
     const media = v.sourceUrl
@@ -374,7 +398,7 @@ async function openAd(adId) {
   const dlg = UI.modal({
     size: 'lg', label: 'Advertisement — ' + a.advertiser,
     beforeClose: () => {
-      UI.confirm({ title: 'Leave advertisement?', message: 'You must watch the full ad to earn. Progress will be lost.', confirmLabel: 'Leave', danger: true })
+      UI.confirm({ title: 'Leave advertisement?', message: 'You must watch the full ad to earn.', confirmLabel: 'Leave', danger: true })
         .then(ok => ok && UI.closeModal());
       return false;
     }
@@ -433,9 +457,9 @@ function openList(kind) {
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${x.earnedToday ? '<span class="chip chip-green">Earned</span>' : `<span class="chip chip-green">+${fmtPT(x.reward)}</span>`}<button class="btn btn-primary btn-sm" data-ad="${esc(x.id)}">${IC('tv', 13)} Watch</button></div></div>`).join('');
   const dlg = UI.modal({
     size: 'lg', label: kind === 'video' ? 'Watch videos' : 'Watch ads',
-    html: `<div class="dialog-head"><div><div class="dialog-title">${kind === 'video' ? 'Watch Videos · Earn' : 'Watch Ads · Earn'}</div><div class="dialog-sub">${kind === 'video' ? 'Rewards credit automatically to your available balance.' : 'Full view required, then claim to pending.'}</div></div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
+    html: `<div class="dialog-head"><div><div class="dialog-title">${kind === 'video' ? 'Watch Videos · Earn' : 'Watch Ads · Earn'}</div><div class="dialog-sub">${kind === 'video' ? 'Rewards credit automatically.' : 'Full view required, then claim.'}</div></div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
       ${blocked ? `<div class="suspend-banner"><span class="sb-ic">${IC('ban', 18)}</span><div class="sb-body"><div class="sb-t">Earning paused</div><div class="sb-s">${esc(State.user.suspension.reason || '')}</div></div></div>` : ''}
-      ${items.length ? `<div class="rowlist">${rows}</div>` : `<div class="empty"><div class="empty-ic">${IC('film', 24)}</div><h4>Nothing available</h4><p>Check back later.</p></div>`}`
+      ${items.length ? `<div class="rowlist">${rows}</div>` : `<div class="empty"><div class="empty-ic">${IC('film', 24)}</div><h4>Nothing available</h4></div>`}`
   });
   $('[data-close]', dlg).onclick = () => UI.closeModal();
 }
@@ -449,19 +473,19 @@ function openWithdraw() {
   if (w.available < min) {
     const d = UI.modal({ size: 'sm', label: 'Withdraw', html: `<div class="dialog-head"><div class="dialog-title">Withdraw via UPI</div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
       <div class="empty"><div class="empty-ic" style="border-style:solid;border-color:rgba(255,176,32,.4);color:var(--amber)">${IC('wallet', 26)}</div><h4>Insufficient balance</h4>
-      <p>You have <b class="pos">${fmtP(w.available)}</b>. Minimum is <b>${fmtP(min)}</b> — earn <b class="pos">${fmtP(min - w.available)}</b> more.</p>
+      <p>You have <b class="pos">${fmtP(w.available)}</b>. Minimum is <b>${fmtP(min)}</b>.</p>
       <div class="meter" style="width:220px;margin-top:14px"><div class="meter-fill amber" style="width:${clamp(w.available / min * 100, 0, 100)}%"></div></div></div>
-      <div class="demo-banner">${IC('shield', 14)} No real UPI payment is initiated.</div>` });
+      <div class="demo-banner">${IC('shield', 14)} Simulated payout.</div>` });
     $('[data-close]', d).onclick = () => UI.closeModal(); return;
   }
   const dlg = UI.modal({ size: 'sm', label: 'Withdraw', html: `<div class="dialog-head"><div><div class="dialog-title">Withdraw via UPI</div><div class="dialog-sub">Available <b class="pos">${fmtP(w.available)}</b> · min ${fmtPT(min)}</div></div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
-    <div class="demo-banner">${IC('shield', 14)} Simulated payout — no real UPI transfer occurs.</div>
+    <div class="demo-banner">${IC('shield', 14)} Simulated payout — no real UPI transfer.</div>
     <div id="wdStep"></div>` });
   $('[data-close]', dlg).onclick = () => UI.closeModal();
   const step = $('#wdStep', dlg);
   const idem = 'wd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 
-  step.innerHTML = `<div class="field"><label for="wdUpi">UPI ID</label><input class="input mono" id="wdUpi" value="${esc(State.user.upiId || '')}" placeholder="name@bank" autocomplete="off"><div class="ferr" data-err="upiId"></div></div>
+  step.innerHTML = `<div class="field"><label for="wdUpi">UPI ID</label><input class="input mono" id="wdUpi" value="${esc(State.user.upiId || '')}" placeholder="name@bank"><div class="ferr" data-err="upiId"></div></div>
     <div class="field"><label for="wdAmt">Amount (₹)</label><input class="input num" id="wdAmt" inputmode="decimal" placeholder="100.00">
       <div class="amount-chips"><button class="amt-chip" data-amt="${min}">Min ${fmtPT(min)}</button><button class="amt-chip" data-amt="${w.available}">Max ${fmtPT(w.available)}</button></div><div class="ferr" data-err="amount"></div></div>
     <button class="btn btn-primary btn-block" id="wdNext">Review withdrawal ${IC('chevR', 15)}</button>`;
@@ -474,7 +498,7 @@ function openWithdraw() {
       const r = await api('/wallet/withdrawals', { method: 'POST', body: { amount: amt, upiId: upi }, headers: { 'idempotency-key': idem } });
       App.wallet = r.wallet; paintBalances(); await loadTransactions(); await loadWithdrawals();
       step.innerHTML = `<div class="processing-box"><div class="big-ic blue">${IC('clock', 30)}</div><h4>${fmtP(r.withdrawal.amount)} reserved</h4>
-        <p>Request <span class="mono">${esc(r.withdrawal.id)}</span> is awaiting approval. Rejected requests return the funds automatically.</p></div>
+        <p>Request <span class="mono">${esc(r.withdrawal.id)}</span> awaiting approval.</p></div>
         <button class="btn btn-ghost btn-block" data-done>Done</button>`;
       $('[data-done]', step).onclick = () => { UI.closeModal(); App.dirty = true; };
       Sound.success(); UI.toast('info', 'Withdrawal submitted', 'Awaiting approval.');
@@ -509,8 +533,8 @@ function editProfile() {
 
 function changePassword() {
   const dlg = UI.modal({ size: 'sm', label: 'Change password', html: `<div class="dialog-head"><div class="dialog-title">Change password</div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
-    <div class="field"><label for="cpCur">Current password</label><input class="input" id="cpCur" type="password" autocomplete="current-password"><div class="ferr" data-err="current"></div></div>
-    <div class="field"><label for="cpNew">New password</label><input class="input" id="cpNew" type="password" autocomplete="new-password"><div class="ferr" data-err="next"></div><div class="fhint">At least 8 characters. Other devices will be signed out.</div></div>
+    <div class="field"><label for="cpCur">Current password</label><input class="input" id="cpCur" type="password"><div class="ferr" data-err="current"></div></div>
+    <div class="field"><label for="cpNew">New password</label><input class="input" id="cpNew" type="password"><div class="ferr" data-err="next"></div><div class="fhint">At least 8 characters.</div></div>
     <button class="btn btn-primary btn-block" id="cpSave">Update password</button>` });
   $('[data-close]', dlg).onclick = () => UI.closeModal();
   $('#cpSave', dlg).onclick = async () => {
@@ -542,13 +566,25 @@ async function render() {
   const { r, p } = parseHash();
   App.route = r; App.param = p;
   const main = $('#main');
+
+  // Profile gets special padding treatment — card bleeds to edges
+  if (r === 'profile') {
+    main.style.paddingLeft = '0';
+    main.style.paddingRight = '0';
+    main.style.paddingTop = `calc(var(--header-h) + var(--sat))`;
+  } else {
+    main.style.paddingLeft = '';
+    main.style.paddingRight = '';
+    main.style.paddingTop = '';
+  }
+
   if (r === 'watch') main.innerHTML = suspensionBanner() + Views.watch(p);
   else if (r === 'transactions') { await loadTransactions(); main.innerHTML = suspensionBanner() + Views.transactions(); }
   else if (r === 'profile') { await loadWithdrawals(); main.innerHTML = suspensionBanner() + Views.profile(); }
   else if (r === 'rewards') { await Promise.all([loadWallet(), loadTransactions()]); main.innerHTML = suspensionBanner() + Views.rewards(); }
   else main.innerHTML = suspensionBanner() + Views[r]();
 
-  document.title = 'STREAM X — ' + r[0].toUpperCase() + r.slice(1);
+  document.title = 'STREAM X — ' + (r === 'rewards' ? 'Wallet' : r[0].toUpperCase() + r.slice(1));
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r === 'watch' ? 'home' : r)));
   paintBalances(); tickCountdowns();
   if (r === 'watch') startWatch(p);
@@ -594,7 +630,6 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', () => { UI.closeModal(true); render(); });
 document.addEventListener('sx:modal-closed', () => { if (App.dirty && !isTyping()) render(); });
 
-// Presence beacon
 setInterval(() => { if (State.user) api('/earn/presence', { method: 'POST' }).catch(() => {}); }, 30000);
 
 async function boot() {
@@ -604,7 +639,6 @@ async function boot() {
   savePrefs(); buildChrome();
   await Promise.all([loadWallet(), loadCatalog(), loadTransactions()]);
   startBackgroundRefresh();
-  
   if (!location.hash) history.replaceState(null, '', '#/home');
   render();
 }
