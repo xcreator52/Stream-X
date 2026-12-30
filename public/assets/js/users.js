@@ -209,7 +209,7 @@ const Views = {
     // NO page-head — card starts immediately from top
     return `
       <!-- PROFILE HEADER CARD — starts from top, full bleed -->
-      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0 0 20px 20px;padding:20px 20px 24px">
+      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0;padding:20px 20px 0">
         
         <div class="pm-header">
           <div class="pm-avatar-wrap">
@@ -230,32 +230,26 @@ const Views = {
           <button class="btn btn-outline pm-edit-btn" data-act="edit-profile">${IC('edit', 14)} Edit</button>
         </div>
 
-        <!-- WALLET STRIP — full width inside card -->
+        <!-- WALLET STRIP — NO ICONS, FULL AMOUNTS, CENTERED -->
         <div class="wallet-strip">
-          <div class="ws-col primary">
-            <div class="ws-icon bg-mint">${IC('wallet', 16)}</div>
-            <div class="ws-data">
-              <span class="ws-label">Available</span>
-              <span class="ws-val pos">${fmtP(w.available)}</span>
-            </div>
+          <div class="ws-col">
+            <span class="ws-label">Available</span>
+            <span class="ws-val pos">${fmtP(w.available)}</span>
           </div>
           <div class="ws-divider"></div>
-          <div class="ws-col secondary">
-            <div class="ws-icon bg-gold">${IC('trophy', 16)}</div>
-            <div class="ws-data">
-              <span class="ws-label">Total Earnings</span>
-              <span class="ws-val">${fmtP(w.lifetime)}</span>
-            </div>
+          <div class="ws-col">
+            <span class="ws-label">Total Earnings</span>
+            <span class="ws-val">${fmtP(w.lifetime)}</span>
           </div>
           <div class="ws-divider"></div>
-          <div class="ws-col tertiary">
-            <div class="ws-icon bg-purple">${IC('arrowUR', 16)}</div>
-            <div class="ws-data">
-              <span class="ws-label">Withdrawn</span>
-              <span class="ws-val">${fmtP(w.withdrawn)}</span>
-            </div>
+          <div class="ws-col">
+            <span class="ws-label">Withdrawn</span>
+            <span class="ws-val">${fmtP(w.withdrawn)}</span>
           </div>
         </div>
+
+        <!-- GRADIENT FADE instead of hard border -->
+        <div class="profile-card-fade"></div>
       </section>
 
       <!-- PREFERENCES SECTION -->
@@ -290,7 +284,7 @@ const Views = {
         <a href="#/transactions" class="view-all-link">View full history ${IC('chevR', 12)}</a>
       </section>` : ''}
       
-      <p class="footnote reveal" style="--d:3">Simulated environment. No real money moves.</p>`;
+      <p class="footnote reveal" style="--d:3;padding:0 16px">Simulated environment. No real money moves.</p>`;
   },
   watch(id) {
     const back = `<div class="reveal" style="--d:0;margin-bottom:10px"><button class="link-more" data-act="back">${IC('arrowL', 15)} Back</button></div>`;
