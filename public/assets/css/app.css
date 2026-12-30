@@ -963,3 +963,294 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   text-transform: uppercase;
   letter-spacing: .05em;
 }
+/* ===== PREMIUM PROFILE DASHBOARD ===== */
+
+/* Full-bleed profile card — no side margins */
+.glass-card.profile-main-card {
+  background: linear-gradient(160deg, rgba(10, 20, 14, 0.95), rgba(5, 8, 6, 0.98));
+  border: none;
+  border-bottom: 1px solid rgba(46, 232, 123, 0.12);
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+  padding: 20px 20px 24px;
+  margin-bottom: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 0 20px 20px;
+}
+
+.glass-card.profile-main-card::before {
+  content: '';
+  position: absolute;
+  top: -60%;
+  right: -30%;
+  width: 350px;
+  height: 350px;
+  background: radial-gradient(circle, rgba(46, 232, 123, 0.07) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.pm-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  position: relative;
+  z-index: 2;
+}
+
+.pm-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.avatar-xl {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(46, 232, 123, 0.3);
+  box-shadow: 0 0 20px rgba(46, 232, 123, 0.12);
+  display: grid;
+  place-items: center;
+  background: #0A0F0C;
+  overflow: hidden;
+}
+
+.avatar-xl svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.avatar-edit-badge {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #1A1D1B;
+  border: 2px solid var(--bg);
+  color: var(--text2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: .2s;
+}
+.avatar-edit-badge:hover { color: var(--mint); }
+
+.pm-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pm-name {
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+}
+.status-pill.green { color: var(--mint); background: rgba(46, 232, 123, 0.1); border: 1px solid rgba(46, 232, 123, 0.25); }
+.status-pill.red { color: #FF8A94; background: rgba(255, 77, 94, 0.1); border: 1px solid rgba(255, 77, 94, 0.25); }
+.status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+
+.pm-id {
+  font-size: 10px;
+  color: var(--text3);
+  opacity: .7;
+}
+
+.pm-email {
+  font-size: 12.5px;
+  color: var(--text2);
+  word-break: break-all;
+}
+
+.pm-meta {
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 2px;
+}
+
+.pm-edit-btn {
+  flex-shrink: 0;
+  background: transparent !important;
+  border: 1px solid rgba(46, 232, 123, 0.3) !important;
+  color: var(--mint) !important;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.pm-edit-btn:hover { background: rgba(46, 232, 123, 0.1) !important; }
+
+/* Wallet Strip — full width inside card */
+.wallet-strip {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 14px 12px;
+  position: relative;
+  z-index: 2;
+}
+
+.ws-col {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+  min-width: 0;
+}
+
+.ws-divider {
+  width: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.ws-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.bg-mint { background: rgba(46, 232, 123, 0.15); color: var(--mint); }
+.bg-gold { background: rgba(255, 176, 32, 0.15); color: var(--amber); }
+.bg-purple { background: rgba(124, 58, 237, 0.15); color: #C4B5FD; }
+
+.ws-data {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ws-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-val.pos { color: var(--mint); }
+
+/* Preferences Container */
+.prefs-container {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+.pc-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pc-icon { color: var(--mint); }
+.pc-header h3 { font-size: 14px; font-weight: 800; color: var(--text); margin: 0; text-transform: uppercase; letter-spacing: 0.05em; }
+
+.pref-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+.pref-row:last-child { border-bottom: none; padding-bottom: 0; }
+.pref-row.clickable { cursor: pointer; transition: .15s; }
+.pref-row.clickable:hover { opacity: .8; }
+
+.pr-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  display: grid;
+  place-items: center;
+  color: var(--text2);
+  flex-shrink: 0;
+}
+.pr-icon.shield { color: var(--blue); background: rgba(56, 182, 255, 0.1); }
+
+.pr-text { flex: 1; min-width: 0; }
+.pt-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.pt-sub { font-size: 11.5px; color: var(--text3); margin-top: 2px; }
+
+.chevron { color: var(--text3); opacity: 0.5; flex-shrink: 0; }
+
+/* Compact History */
+.compact-history {
+  margin-left: 16px !important;
+  margin-right: 16px !important;
+}
+
+.mini-tx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  gap: 8px;
+}
+.mini-tx-item:last-child { border-bottom: none; }
+.mti-amt { font-weight: 700; color: var(--text); flex-shrink: 0; }
+.mti-date { color: var(--text3); flex: 1; text-align: center; font-size: 11px; }
+.view-all-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mint);
+}
+
+/* Profile page footnote spacing */
+.profile-footnote {
+  padding: 0 16px;
+}
