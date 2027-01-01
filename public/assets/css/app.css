@@ -554,7 +554,7 @@ accent-color: var(--green2);
 cursor: pointer;
 }
 
-/* ===== PREMIUM PROFILE DASHBOARD — TIGHT SPACING WITH GRADIENT MELTS ===== */
+/* ===== PREMIUM PROFILE DASHBOARD — TIGHT SPACING ===== */
 .glass-card.profile-main-card {
 background: linear-gradient(160deg, rgba(10, 20, 14, 0.95), rgba(5, 8, 6, 0.98));
 border: none;
@@ -577,18 +577,7 @@ background: radial-gradient(circle, rgba(46, 232, 123, 0.07) 0%, transparent 70%
 pointer-events: none;
 }
 
-/* NEW: Gradient melt at the bottom of the profile card */
-.glass-card.profile-main-card::after {
-content: '';
-position: absolute;
-bottom: 0;
-left: 0;
-right: 0;
-height: 20px;
-background: linear-gradient(to bottom, transparent, var(--bg));
-pointer-events: none;
-z-index: 1;
-}
+/* REMOVED .profile-card-fade entirely */
 
 .pm-header {
 display: flex;
@@ -743,33 +732,17 @@ max-width: none;
 }
 .ws-val.pos { color: var(--mint); }
 
-/* Preferences Container — Tight Gap with Top Gradient Melt */
+/* Preferences Container — Tight Gap */
 .prefs-container {
 background: var(--card);
 border: 1px solid var(--line);
-border-radius: 16px 16px 0 0; /* Rounded top corners to match */
+border-radius: 16px;
 padding: 16px 20px;
 margin-left: 16px;
 margin-right: 16px;
-margin-top: 2px; /* Tight gap */
-position: relative;
-overflow: hidden;
+/* UPDATED: Margin top handled by inline style in JS, but safe default here */
+margin-top: 2px; 
 }
-
-/* NEW: Gradient melt at the top of the preferences card */
-.prefs-container::before {
-content: '';
-position: absolute;
-top: 0;
-left: 0;
-right: 0;
-height: 20px;
-background: linear-gradient(to top, transparent, var(--bg));
-pointer-events: none;
-z-index: 1;
-opacity: 0.5; /* Subtle effect */
-}
-
 .pc-header {
 display: flex;
 align-items: center;
@@ -777,8 +750,6 @@ gap: 10px;
 margin-bottom: 14px;
 padding-bottom: 12px;
 border-bottom: 1px solid var(--line);
-position: relative;
-z-index: 2;
 }
 .pc-icon { color: var(--mint); }
 .pc-header h3 { font-size: 14px; font-weight: 800; color: var(--text); margin: 0; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -788,8 +759,6 @@ align-items: center;
 gap: 14px;
 padding: 13px 0;
 border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-position: relative;
-z-index: 2;
 }
 .pref-row:last-child { border-bottom: none; padding-bottom: 0; }
 .pref-row.clickable { cursor: pointer; transition: .15s; }
