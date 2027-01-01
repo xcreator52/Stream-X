@@ -240,8 +240,8 @@ return `
    </section>
 
    <!-- PREFERENCES SECTION -->
-   <!-- UPDATED: margin-top: 2px, border-radius: 16px 16px 0 0 -->
-   <section class="prefs-container reveal" style="--d:1;margin-top:2px;border-radius:16px 16px 0 0">
+   <!-- UPDATED: margin-top: 2px, border-radius: 16px (fully rounded) -->
+   <section class="prefs-container reveal" style="--d:1;margin-top:2px;border-radius:16px">
      <div class="pc-header">
        <span class="pc-icon">${IC('sliders', 18)}</span>
        <h3>Preferences</h3>
