@@ -1,4 +1,4 @@
-/* STREAM X — customer app. Universal loader for all tabs. */
+/* STREAM X — customer app. Universal loader + premium profile layout. */
 import {
   $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -17,10 +17,8 @@ const App = {
   isLoading: false
 };
 
-// CHANGED: "Rewards" → "Wallet" in NAV array
 const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Wallet', 'wallet'], ['profile', 'Profile', 'user']];
 
-// Custom SVG Loader HTML - Centered and prominent
 const LOADER_HTML = `
 <div class="page-loader">
   <div class="loader-content">
@@ -169,7 +167,6 @@ function renderAuth(mode = 'login') {
       Sound.success(); 
       savePrefs(); buildChrome();
       
-      // Show loader during initial data fetch after login
       $('#main').innerHTML = LOADER_HTML;
       await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
       startBackgroundRefresh();
@@ -251,9 +248,7 @@ const Views = {
       </div>`;
 
     return `
-      <!-- PROFILE HEADER CARD — starts from top, full bleed -->
-      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0;padding:20px 20px 0">
-        
+      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0 0 16px 16px;padding:20px 20px 20px">
         <div class="pm-header">
           <div class="pm-avatar-wrap">
             <span class="avatar-xl">${avatarSVG(u.avatar, 72)}</span>
@@ -272,8 +267,6 @@ const Views = {
           </div>
           <button class="btn btn-outline pm-edit-btn" data-act="edit-profile">${IC('edit', 14)} Edit</button>
         </div>
-
-        <!-- WALLET STRIP — NO ICONS, FULL AMOUNTS, CENTERED -->
         <div class="wallet-strip">
           <div class="ws-col">
             <span class="ws-label">Available</span>
@@ -290,13 +283,9 @@ const Views = {
             <span class="ws-val">${fmtP(w.withdrawn)}</span>
           </div>
         </div>
-
-        <!-- GRADIENT FADE instead of hard border -->
-        <div class="profile-card-fade"></div>
       </section>
 
-      <!-- PREFERENCES SECTION -->
-      <section class="prefs-container reveal" style="--d:1;margin-top:16px">
+      <section class="prefs-container reveal" style="--d:1;margin-top:2px">
         <div class="pc-header">
           <span class="pc-icon">${IC('sliders', 18)}</span>
           <h3>Preferences</h3>
@@ -313,7 +302,6 @@ const Views = {
         </div>
       </section>
 
-      <!-- WITHDRAWAL HISTORY -->
       ${(App.withdrawals || []).length ? `<section class="card compact-history reveal" style="--d:2;margin-top:16px">
         <div class="section-head" style="margin-bottom:8px"><h2 class="section-title" style="font-size:14px">${IC('history', 15)} Recent Withdrawals</h2></div>
         <div class="rowlist">
@@ -598,18 +586,15 @@ function parseHash() {
   return ['home', 'explore', 'rewards', 'profile', 'transactions', 'watch'].includes(r) ? { r, p: p || '' } : { r: 'home', p: '' };
 }
 
-// UNIVERSAL RENDER WITH LOADER FOR ALL TABS
 async function render() {
   if (App.stopWatch) { const fn = App.stopWatch; App.stopWatch = null; await fn(); }
   const { r, p } = parseHash();
   App.route = r; App.param = p;
   const main = $('#main');
 
-  // Prevent duplicate renders while loading
   if (App.isLoading) return;
   App.isLoading = true;
 
-  // Profile gets special padding treatment — card bleeds to edges
   if (r === 'profile') {
     main.style.paddingLeft = '0';
     main.style.paddingRight = '0';
@@ -620,12 +605,12 @@ async function render() {
     main.style.paddingTop = '';
   }
 
-  // STEP 1: Show LOADER immediately for ALL tabs — no stale content flash ever
+  // Show loader immediately for ALL tabs
   main.innerHTML = LOADER_HTML;
   document.title = 'STREAM X — Loading...';
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r === 'watch' ? 'home' : r)));
 
-  // STEP 2: Fetch required data for this specific route
+  // Fetch data for this route
   try {
     if (r === 'home') {
       await loadCatalog(true);
@@ -644,7 +629,7 @@ async function render() {
     console.warn('[render-fetch]', e.message);
   }
 
-  // STEP 3: Render actual content now that data is ready
+  // Render actual content
   if (r === 'watch') main.innerHTML = suspensionBanner() + Views.watch(p);
   else if (r === 'transactions') main.innerHTML = suspensionBanner() + Views.transactions();
   else if (r === 'profile') main.innerHTML = suspensionBanner() + Views.profile();
@@ -673,7 +658,7 @@ async function render() {
   }
   window.scrollTo(0, App.scrollMem[r + p] || 0);
   App.dirty = false;
-  App.isLoading = false; // Release lock
+  App.isLoading = false;
 }
 
 document.addEventListener('click', e => {
@@ -705,7 +690,6 @@ async function boot() {
   if (State.user.role === 'admin') { location.replace('/admin.html'); return; }
   savePrefs(); buildChrome();
   
-  // Initial load: show loader while fetching everything
   $('#main').innerHTML = LOADER_HTML;
   await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
   startBackgroundRefresh();
