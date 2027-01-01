@@ -445,6 +445,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   }
 }
 
+/* Visible admin logout button */
 .admin-logout-btn {
   white-space: nowrap;
 }
@@ -573,16 +574,17 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   cursor: pointer;
 }
 
-/* ===== PREMIUM PROFILE DASHBOARD — TIGHT SPACING WITH GRADIENT MELTS ===== */
+/* ===== PREMIUM PROFILE DASHBOARD ===== */
 .glass-card.profile-main-card {
   background: linear-gradient(160deg, rgba(10, 20, 14, 0.95), rgba(5, 8, 6, 0.98));
   border: none;
+  border-bottom: none;
   box-shadow: none;
-  padding: 20px;
+  padding: 20px 20px 0;
   margin-bottom: 0;
   position: relative;
   overflow: hidden;
-  border-radius: 0 0 16px 16px;
+  border-radius: 0;
 }
 
 .glass-card.profile-main-card::before {
@@ -594,6 +596,14 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   height: 350px;
   background: radial-gradient(circle, rgba(46, 232, 123, 0.07) 0%, transparent 70%);
   pointer-events: none;
+}
+
+.profile-card-fade {
+  height: 28px;
+  margin: 20px -20px 0;
+  background: linear-gradient(to bottom, rgba(5, 8, 6, 0.98) 0%, var(--bg) 100%);
+  position: relative;
+  z-index: 2;
 }
 
 .pm-header {
@@ -711,6 +721,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 }
 .pm-edit-btn:hover { background: rgba(46, 232, 123, 0.1) !important; }
 
+/* Wallet Strip — NO ICONS, vertical layout, full amounts visible */
 .wallet-strip {
   display: flex;
   align-items: stretch;
@@ -764,14 +775,14 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 }
 .ws-val.pos { color: var(--mint); }
 
+/* Preferences Container */
 .prefs-container {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
+  border-radius: 16px;
   padding: 16px 20px;
   margin-left: 16px;
   margin-right: 16px;
-  margin-top: 2px;
 }
 
 .pc-header {
@@ -814,6 +825,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 
 .chevron { color: var(--text3); opacity: 0.5; flex-shrink: 0; }
 
+/* Compact History */
 .compact-history {
   margin-left: 16px !important;
   margin-right: 16px !important;
@@ -842,7 +854,7 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
   color: var(--mint);
 }
 
-/* ===== UNIVERSAL PAGE LOADER FOR ALL TABS — FIXED SVG STROKE ===== */
+/* ===== UNIVERSAL PAGE LOADER FOR ALL TABS ===== */
 .page-loader {
   display: flex;
   align-items: center;
@@ -867,8 +879,8 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 
 .page-loader circle {
   fill: none;
-  stroke: var(--mint) !important; /* Force green stroke color */
-  stroke-width: 3 !important; /* Thicker stroke for visibility */
+  stroke: var(--mint);
+  stroke-width: 2;
   stroke-dasharray: 1, 200;
   stroke-dashoffset: 0;
   stroke-linecap: round;
