@@ -200,7 +200,7 @@ const prefRow = (key, label, sub, icon) => `<div class="pref-row"> <span class="
 
 return `
    <!-- PROFILE HEADER CARD — starts from top, full bleed -->
-   <!-- UPDATED: Rounded bottom corners, removed fade div -->
+   <!-- UPDATED: border-radius 0 0 16px 16px, padding bottom 20px, removed fade div -->
    <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0 0 16px 16px;padding:20px">
      <div class="pm-header">
        <div class="pm-avatar-wrap">
@@ -240,8 +240,8 @@ return `
    </section>
 
    <!-- PREFERENCES SECTION -->
-   <!-- UPDATED: Tight 2px gap, rounded top corners -->
-   <section class="prefs-container reveal" style="--d:1;margin-top:2px;border-radius:16px 16px 0 0">
+   <!-- UPDATED: margin-top: 2px for tight gap -->
+   <section class="prefs-container reveal" style="--d:1;margin-top:2px">
      <div class="pc-header">
        <span class="pc-icon">${IC('sliders', 18)}</span>
        <h3>Preferences</h3>
