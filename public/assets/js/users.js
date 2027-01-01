@@ -1,4 +1,4 @@
-/* STREAM X — customer app. Lightning-fast navigation with optimistic rendering. */
+/* STREAM X — customer app. Lightning-fast navigation with loader animation. */
 import {
   $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -13,12 +13,21 @@ const App = {
   explore: { q: '', cat: 'All' }, txf: { type: 'all', status: 'all', q: '' },
   dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
   authMode: 'login', backgroundRefresh: null,
-  // Cache flags to prevent redundant fetches during rapid navigation
-  _lastWalletFetch: 0, _lastTxFetch: 0, _lastWdFetch: 0
+  _lastWalletFetch: 0, _lastTxFetch: 0, _lastWdFetch: 0, _lastCatalogFetch: 0,
+  isLoading: false // Track loading state to prevent duplicate renders
 };
 
 // CHANGED: "Rewards" → "Wallet" in NAV array
 const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Wallet', 'wallet'], ['profile', 'Profile', 'user']];
+
+// Custom SVG Loader HTML
+const LOADER_HTML = `
+<div class="page-loader">
+  <svg viewBox="25 25 50 50">
+    <circle r="20" cy="50" cx="50"></circle>
+  </svg>
+  <p>Loading...</p>
+</div>`;
 
 function savePrefs() {
   localStorage.setItem('sx_prefs', JSON.stringify(App.prefs));
@@ -63,10 +72,9 @@ function paintBalances() {
   if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
 }
 
-// OPTIMIZED: Fetch with caching to prevent redundant calls during rapid nav
 async function loadWallet(force = false) {
   const now = Date.now();
-  if (!force && App._lastWalletFetch && (now - App._lastWalletFetch < 3000)) return; // Skip if fetched <3s ago
+  if (!force && App._lastWalletFetch && (now - App._lastWalletFetch < 3000)) return;
   try {
     const d = await api('/wallet');
     App.wallet = d.wallet; App.settings = d.settings; App.daily = d.daily; State.wallet = d.wallet;
@@ -109,7 +117,7 @@ function startBackgroundRefresh() {
     if (!State.user) return;
     try {
       const beforePending = App.wallet?.pending || 0;
-      await Promise.all([loadWallet(true), loadCatalog(true)]); // Force refresh in background
+      await Promise.all([loadWallet(true), loadCatalog(true)]);
       if (beforePending > 0 && App.wallet.pending < beforePending) {
         await loadTransactions(true);
         Sound.coin();
@@ -584,12 +592,16 @@ function parseHash() {
   return ['home', 'explore', 'rewards', 'profile', 'transactions', 'watch'].includes(r) ? { r, p: p || '' } : { r: 'home', p: '' };
 }
 
-// OPTIMIZED RENDER: Show cached content instantly, fetch fresh data in background
+// OPTIMIZED RENDER WITH LOADER: Show loader immediately, fetch data, then render actual content
 async function render() {
   if (App.stopWatch) { const fn = App.stopWatch; App.stopWatch = null; await fn(); }
   const { r, p } = parseHash();
   App.route = r; App.param = p;
   const main = $('#main');
+
+  // Prevent duplicate renders while loading
+  if (App.isLoading) return;
+  App.isLoading = true;
 
   // Profile gets special padding treatment — card bleeds to edges
   if (r === 'profile') {
@@ -602,7 +614,27 @@ async function render() {
     main.style.paddingTop = '';
   }
 
-  // STEP 1: Render IMMEDIATELY with whatever data we have (cached or empty defaults)
+  // STEP 1: Show LOADER immediately — no stale content flash
+  main.innerHTML = LOADER_HTML;
+  document.title = 'STREAM X — Loading...';
+  $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r === 'watch' ? 'home' : r)));
+
+  // STEP 2: Fetch required data for this route
+  try {
+    if (r === 'rewards' || r === 'profile') {
+      await Promise.all([loadWallet(true), loadTransactions(true)]);
+      if (r === 'profile') await loadWithdrawals(true);
+    } else if (r === 'transactions') {
+      await loadTransactions(true);
+    } else if (r === 'home' || r === 'explore' || r === 'watch') {
+      await loadCatalog(true);
+    }
+  } catch (e) {
+    console.warn('[render-fetch]', e.message);
+    // Continue rendering even if fetch fails — views handle missing data gracefully
+  }
+
+  // STEP 3: Render actual content now that data is ready
   if (r === 'watch') main.innerHTML = suspensionBanner() + Views.watch(p);
   else if (r === 'transactions') main.innerHTML = suspensionBanner() + Views.transactions();
   else if (r === 'profile') main.innerHTML = suspensionBanner() + Views.profile();
@@ -610,7 +642,6 @@ async function render() {
   else main.innerHTML = suspensionBanner() + Views[r]();
 
   document.title = 'STREAM X — ' + (r === 'rewards' ? 'Wallet' : r[0].toUpperCase() + r.slice(1));
-  $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r === 'watch' ? 'home' : r)));
   paintBalances(); tickCountdowns();
   if (r === 'watch') startWatch(p);
   bindMediaFallbacks(main);
@@ -632,57 +663,7 @@ async function render() {
   }
   window.scrollTo(0, App.scrollMem[r + p] || 0);
   App.dirty = false;
-
-  // STEP 2: Fetch fresh data in BACKGROUND after render completes
-  // This prevents blocking the UI while waiting for API responses
-  requestAnimationFrame(() => {
-    setTimeout(async () => {
-      try {
-        if (r === 'rewards' || r === 'profile') {
-          await Promise.all([loadWallet(), loadTransactions()]);
-          if (r === 'profile') await loadWithdrawals();
-          // Re-paint only the dynamic parts without full re-render
-          paintBalances();
-          if (r === 'profile') {
-            // Update wallet strip values silently
-            const w = App.wallet;
-            if (w) {
-              $$('.ws-val.pos').forEach(el => el.textContent = fmtP(w.available));
-              const vals = $$('.ws-val');
-              if (vals[1]) vals[1].textContent = fmtP(w.lifetime);
-              if (vals[2]) vals[2].textContent = fmtP(w.withdrawn);
-            }
-          }
-          if (r === 'rewards') {
-            // Update wallet card and lists silently
-            const w = App.wallet, s = App.settings;
-            if (w && s) {
-              const int = $('#availInt'), dec = $('#availDec');
-              if (int) int.textContent = Math.floor(w.available / 100).toLocaleString('en-IN');
-              if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
-              $$('[data-bind="pending"]').forEach(n => n.textContent = fmtP(w.pending));
-              $$('[data-bind="lifetime"]').forEach(n => n.textContent = fmtP(w.lifetime));
-            }
-          }
-        } else if (r === 'transactions') {
-          await loadTransactions();
-          const list = $('#txList');
-          if (list) list.innerHTML = txList(filterTx());
-        } else if (r === 'home' || r === 'explore' || r === 'watch') {
-          await loadCatalog();
-          // Only re-render if on home/explore and data changed significantly
-          if ((r === 'home' || r === 'explore') && App.dirty) {
-            const newHTML = Views[r]();
-            if (main.innerHTML !== suspensionBanner() + newHTML) {
-              main.innerHTML = suspensionBanner() + newHTML;
-              bindMediaFallbacks(main);
-              tickCountdowns();
-            }
-          }
-        }
-      } catch (e) { console.warn('[bg-refresh]', e.message); }
-    }, 50); // Small delay to ensure DOM is painted first
-  });
+  App.isLoading = false; // Release lock
 }
 
 document.addEventListener('click', e => {
@@ -714,7 +695,8 @@ async function boot() {
   if (State.user.role === 'admin') { location.replace('/admin.html'); return; }
   savePrefs(); buildChrome();
   
-  // Initial load: fetch everything in parallel before first render
+  // Initial load: show loader while fetching everything
+  $('#main').innerHTML = LOADER_HTML;
   await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
   startBackgroundRefresh();
   
