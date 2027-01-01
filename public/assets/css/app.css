@@ -397,101 +397,509 @@ a.astat:hover{border-color:rgba(46,232,123,.4);transform:translateY(-2px)}
 .hue-range{-webkit-appearance:none;appearance:none;width:100%;height:12px;border-radius:99px;background:linear-gradient(90deg,hsl(0 75% 45%),hsl(60 75% 45%),hsl(120 75% 40%),hsl(180 75% 40%),hsl(240 75% 55%),hsl(300 75% 50%),hsl(360 75% 45%));border:1px solid var(--line2)}
 .hue-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #111}
 @media(max-width:379px){.balance-chip .chip-amt{display:none}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.0Looking at your screenshot, I can see the gap between the profile card and preferences section. The gradient fade at the bottom of the profile card is creating too much empty space. Let me fix this by:
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
-1.  Removing the `.profile-card-fade` element entirely
-2.  Reducing margin between profile card and preferences to just 2px
-3.  Adding subtle gradients that melt into the background seamlessly
+/* ===== ADMIN USER FILTERS RESPONSIVE ===== */
+.user-filters-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
 
-Here are the complete updated files:
+.user-filters-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
 
-## Complete `public/assets/js/users.js` (profile function only change)
+.user-filters-row .search-wrap.flex-grow {
+  flex: 1;
+  min-width: 200px;
+}
 
-Find the `profile()` function and replace it with this version — the key changes are removing the fade div and adjusting margins:
+.user-filters-row .filter-select {
+  width: auto;
+  min-width: 140px;
+  font-size: 13px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  flex: 1;
+}
 
-```javascript
-profile() {
-    const u = State.user, w = App.wallet || { available: 0, lifetime: 0, withdrawn: 0 };
-    const prefRow = (key, label, sub, icon) => `
-      <div class="pref-row">
-        <span class="pr-icon">${IC(icon, 18)}</span>
-        <div class="pr-text"><div class="pt-title">${label}</div><div class="pt-sub">${sub}</div></div>
-        <button class="switch" role="switch" aria-checked="${App.prefs[key]}" data-pref="${key}" aria-label="${label}"></button>
-      </div>`;
+@media (max-width: 640px) {
+  .user-filters-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .user-filters-row .search-wrap.flex-grow {
+    min-width: unset;
+    width: 100%;
+  }
+  
+  .user-filters-row .filter-select {
+    min-width: unset;
+    width: 100%;
+  }
+}
 
-    return `
-      <!-- PROFILE HEADER CARD — no bottom fade, tight spacing -->
-      <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0 0 16px 16px;padding:20px 20px 20px">
-        
-        <div class="pm-header">
-          <div class="pm-avatar-wrap">
-            <span class="avatar-xl">${avatarSVG(u.avatar, 72)}</span>
-            <button class="avatar-edit-badge" data-act="edit-profile" aria-label="Change photo">${IC('camera', 12)}</button>
-          </div>
-          <div class="pm-info">
-            <div class="pm-name">${esc(u.name)}</div>
-            <div class="pm-status">
-              <span class="status-pill ${u.suspension ? 'red' : 'green'}">
-                <i class="dot"></i> ${u.suspension ? 'Suspended' : 'Active'}
-              </span>
-              <span class="pm-id mono">${esc(u.id)}</span>
-            </div>
-            <div class="pm-email">${esc(u.email)}</div>
-            <div class="pm-meta">Member since ${new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</div>
-          </div>
-          <button class="btn btn-outline pm-edit-btn" data-act="edit-profile">${IC('edit', 14)} Edit</button>
-        </div>
+.admin-logout-btn {
+  white-space: nowrap;
+}
 
-        <!-- WALLET STRIP — NO ICONS, FULL AMOUNTS, CENTERED -->
-        <div class="wallet-strip">
-          <div class="ws-col">
-            <span class="ws-label">Available</span>
-            <span class="ws-val pos">${fmtP(w.available)}</span>
-          </div>
-          <div class="ws-divider"></div>
-          <div class="ws-col">
-            <span class="ws-label">Total Earnings</span>
-            <span class="ws-val">${fmtP(w.lifetime)}</span>
-          </div>
-          <div class="ws-divider"></div>
-          <div class="ws-col">
-            <span class="ws-label">Withdrawn</span>
-            <span class="ws-val">${fmtP(w.withdrawn)}</span>
-          </div>
-        </div>
-      </section>
+@media (max-width: 480px) {
+  #topbar {
+    padding-left: 10px;
+    padding-right: 10px;
+    gap: 6px;
+  }
+  
+  .admin-logout-btn {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+  }
+  
+  .brand-tag {
+    display: none;
+  }
+  
+  #whoami {
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 
-      <!-- PREFERENCES SECTION — tight 2px gap, top gradient melt -->
-      <section class="prefs-container reveal" style="--d:1;margin-top:2px;border-radius:16px 16px 0 0">
-        <div class="pc-header">
-          <span class="pc-icon">${IC('sliders', 18)}</span>
-          <h3>Preferences</h3>
-        </div>
-        <div class="pc-list">
-          ${prefRow('notifRewards', 'Reward notifications', 'Toasts when rewards credit or verify', 'bell')}
-          ${prefRow('pureBlack', 'Pure black theme', 'Off = dim charcoal', 'moon')}
-          ${prefRow('sound', 'Sound effects', 'Clicks, chimes & ticks', 'vol')}
-          <div class="pref-row clickable" data-act="change-pass">
-            <span class="pr-icon shield">${IC('lock', 18)}</span>
-            <div class="pr-text"><div class="pt-title">Change password</div><div class="pt-sub">Signs out your other devices</div></div>
-            <span class="chevron">${IC('chevR', 16)}</span>
-          </div>
-        </div>
-      </section>
+/* ===== CIRCLE AVATAR FIX ===== */
+.uav .avatar {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1 !important;
+  width: 46px !important;
+  height: 46px !important;
+  object-fit: cover !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+}
 
-      <!-- WITHDRAWAL HISTORY -->
-      ${(App.withdrawals || []).length ? `<section class="card compact-history reveal" style="--d:2;margin-top:16px">
-        <div class="section-head" style="margin-bottom:8px"><h2 class="section-title" style="font-size:14px">${IC('history', 15)} Recent Withdrawals</h2></div>
-        <div class="rowlist">
-          ${App.withdrawals.slice(0, 3).map(x => `
-            <div class="mini-tx-item">
-              <span class="mti-amt num">${fmtP(x.amount)}</span>
-              <span class="mti-date">${fmtDateTime(x.createdAt)}</span>
-              <span class="chip st-${x.status === 'approved' ? 'completed' : x.status === 'rejected' ? 'failed' : 'processing'}" style="font-size:9px;padding:2px 6px">${x.status}</span>
-            </div>`).join('')}
-        </div>
-        <a href="#/transactions" class="view-all-link">View full history ${IC('chevR', 12)}</a>
-      </section>` : ''}
-      
-      <p class="footnote reveal" style="--d:3;padding:0 16px">Simulated environment. No real money moves.</p>`;
-  },
+.uav .avatar svg {
+  border-radius: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: block !important;
+}
+
+.avatar {
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.avatar svg {
+  border-radius: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ===== PRESENCE FILTER BUTTONS ===== */
+.presence-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.presence-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid var(--line);
+  color: var(--text2);
+  cursor: pointer;
+  transition: all .15s ease;
+  white-space: nowrap;
+}
+
+.presence-filter-btn:hover {
+  background: rgba(255,255,255,.1);
+  border-color: var(--line2);
+}
+
+.presence-filter-btn.active {
+  background: var(--mint-soft);
+  border-color: rgba(46,232,123,.4);
+  color: var(--mint);
+}
+
+.presence-filter-btn .pdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: none;
+  margin: 0;
+}
+
+.presence-filter-btn[data-presence="online"] .pdot { background: var(--mint); }
+.presence-filter-btn[data-presence="idle"] .pdot { background: var(--amber); }
+.presence-filter-btn[data-presence="offline"] .pdot { background: #5A625D; }
+.presence-filter-btn[data-presence="suspended"] .pdot { background: var(--red); }
+
+.select-all-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.select-all-label input[type="checkbox"] {
+  accent-color: var(--green2);
+  cursor: pointer;
+}
+
+/* ===== PREMIUM PROFILE DASHBOARD — TIGHT SPACING WITH GRADIENT MELTS ===== */
+.glass-card.profile-main-card {
+  background: linear-gradient(160deg, rgba(10, 20, 14, 0.95), rgba(5, 8, 6, 0.98));
+  border: none;
+  box-shadow: none;
+  padding: 20px;
+  margin-bottom: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+}
+
+.glass-card.profile-main-card::before {
+  content: '';
+  position: absolute;
+  top: -60%;
+  right: -30%;
+  width: 350px;
+  height: 350px;
+  background: radial-gradient(circle, rgba(46, 232, 123, 0.07) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.pm-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  position: relative;
+  z-index: 2;
+}
+
+.pm-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.avatar-xl {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(46, 232, 123, 0.3);
+  box-shadow: 0 0 20px rgba(46, 232, 123, 0.12);
+  display: grid;
+  place-items: center;
+  background: #0A0F0C;
+  overflow: hidden;
+}
+
+.avatar-xl svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+
+.avatar-edit-badge {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #1A1D1B;
+  border: 2px solid var(--bg);
+  color: var(--text2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: .2s;
+}
+.avatar-edit-badge:hover { color: var(--mint); }
+
+.pm-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pm-name {
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+}
+.status-pill.green { color: var(--mint); background: rgba(46, 232, 123, 0.1); border: 1px solid rgba(46, 232, 123, 0.25); }
+.status-pill.red { color: #FF8A94; background: rgba(255, 77, 94, 0.1); border: 1px solid rgba(255, 77, 94, 0.25); }
+.status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+
+.pm-id {
+  font-size: 10px;
+  color: var(--text3);
+  opacity: .7;
+}
+
+.pm-email {
+  font-size: 12.5px;
+  color: var(--text2);
+  word-break: break-all;
+}
+
+.pm-meta {
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 2px;
+}
+
+.pm-edit-btn {
+  flex-shrink: 0;
+  background: transparent !important;
+  border: 1px solid rgba(46, 232, 123, 0.3) !important;
+  color: var(--mint) !important;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.pm-edit-btn:hover { background: rgba(46, 232, 123, 0.1) !important; }
+
+.wallet-strip {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 16px 8px;
+  position: relative;
+  z-index: 2;
+  margin-bottom: 0;
+}
+
+.ws-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  min-width: 0;
+}
+
+.ws-divider {
+  width: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 0;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.ws-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.ws-val {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: center;
+  overflow: visible;
+  max-width: none;
+}
+.ws-val.pos { color: var(--mint); }
+
+.prefs-container {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  padding: 16px 20px;
+  margin-left: 16px;
+  margin-right: 16px;
+  margin-top: 2px;
+}
+
+.pc-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pc-icon { color: var(--mint); }
+.pc-header h3 { font-size: 14px; font-weight: 800; color: var(--text); margin: 0; text-transform: uppercase; letter-spacing: 0.05em; }
+
+.pref-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+.pref-row:last-child { border-bottom: none; padding-bottom: 0; }
+.pref-row.clickable { cursor: pointer; transition: .15s; }
+.pref-row.clickable:hover { opacity: .8; }
+
+.pr-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  display: grid;
+  place-items: center;
+  color: var(--text2);
+  flex-shrink: 0;
+}
+.pr-icon.shield { color: var(--blue); background: rgba(56, 182, 255, 0.1); }
+
+.pr-text { flex: 1; min-width: 0; }
+.pt-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.pt-sub { font-size: 11.5px; color: var(--text3); margin-top: 2px; }
+
+.chevron { color: var(--text3); opacity: 0.5; flex-shrink: 0; }
+
+.compact-history {
+  margin-left: 16px !important;
+  margin-right: 16px !important;
+}
+
+.mini-tx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  gap: 8px;
+}
+.mini-tx-item:last-child { border-bottom: none; }
+.mti-amt { font-weight: 700; color: var(--text); flex-shrink: 0; }
+.mti-date { color: var(--text3); flex: 1; text-align: center; font-size: 11px; }
+.view-all-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mint);
+}
+
+/* ===== UNIVERSAL PAGE LOADER FOR ALL TABS — FIXED SVG STROKE ===== */
+.page-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - var(--header-h) - var(--nav-h) - var(--sat) - var(--sab) - 32px);
+  width: 100%;
+}
+
+.loader-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.page-loader svg {
+  width: 3.25em;
+  height: 3.25em;
+  transform-origin: center;
+  animation: rotate4 2s linear infinite;
+}
+
+.page-loader circle {
+  fill: none;
+  stroke: var(--mint) !important; /* Force green stroke color */
+  stroke-width: 3 !important; /* Thicker stroke for visibility */
+  stroke-dasharray: 1, 200;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  animation: dash4 1.5s ease-in-out infinite;
+}
+
+.page-loader p {
+  font-size: 13px;
+  color: var(--text3);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+@keyframes rotate4 {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dash4 {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -35px;
+  }
+  100% {
+    stroke-dashoffset: -125px;
+  }
+}
