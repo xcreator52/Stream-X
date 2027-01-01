@@ -743,15 +743,17 @@ max-width: none;
 }
 .ws-val.pos { color: var(--mint); }
 
-/* Preferences Container — Tight Gap with Top Gradient Melt */
+/* Preferences Container — Tight Gap with Top Gradient Melt & Rounded Corners */
 .prefs-container {
 background: var(--card);
 border: 1px solid var(--line);
-border-radius: 16px 16px 0 0; /* Rounded top corners to match */
+/* UPDATED: Fully rounded corners */
+border-radius: 16px; 
 padding: 16px 20px;
 margin-left: 16px;
 margin-right: 16px;
-margin-top: 2px; /* Tight gap */
+/* UPDATED: Tight gap */
+margin-top: 2px; 
 position: relative;
 overflow: hidden;
 }
