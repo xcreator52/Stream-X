@@ -1,4 +1,4 @@
-/* STREAM X — customer app. */
+/* STREAM X — customer app. Lightning-fast navigation with optimistic rendering. */
 import {
   $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -12,7 +12,9 @@ const App = {
   prefs: JSON.parse(localStorage.getItem('sx_prefs') || '{"sound":true,"pureBlack":true,"notifRewards":true}'),
   explore: { q: '', cat: 'All' }, txf: { type: 'all', status: 'all', q: '' },
   dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
-  authMode: 'login', backgroundRefresh: null
+  authMode: 'login', backgroundRefresh: null,
+  // Cache flags to prevent redundant fetches during rapid navigation
+  _lastWalletFetch: 0, _lastTxFetch: 0, _lastWdFetch: 0
 };
 
 // CHANGED: "Rewards" → "Wallet" in NAV array
@@ -61,17 +63,45 @@ function paintBalances() {
   if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
 }
 
-async function loadWallet() {
-  const d = await api('/wallet');
-  App.wallet = d.wallet; App.settings = d.settings; App.daily = d.daily; State.wallet = d.wallet;
-  paintBalances();
+// OPTIMIZED: Fetch with caching to prevent redundant calls during rapid nav
+async function loadWallet(force = false) {
+  const now = Date.now();
+  if (!force && App._lastWalletFetch && (now - App._lastWalletFetch < 3000)) return; // Skip if fetched <3s ago
+  try {
+    const d = await api('/wallet');
+    App.wallet = d.wallet; App.settings = d.settings; App.daily = d.daily; State.wallet = d.wallet;
+    App._lastWalletFetch = now;
+    paintBalances();
+  } catch (e) { console.warn('[wallet]', e.message); }
 }
-async function loadCatalog() {
-  const [v, a] = await Promise.all([api('/catalog/videos'), api('/catalog/ads')]);
-  App.videos = v.videos; App.ads = a.ads; App.daily = { video: v.daily.used, ad: a.daily.used };
+
+async function loadCatalog(force = false) {
+  const now = Date.now();
+  if (!force && App.videos.length > 0 && (now - (App._lastCatalogFetch || 0) < 5000)) return;
+  try {
+    const [v, a] = await Promise.all([api('/catalog/videos'), api('/catalog/ads')]);
+    App.videos = v.videos; App.ads = a.ads; App.daily = { video: v.daily.used, ad: a.daily.used };
+    App._lastCatalogFetch = now;
+  } catch (e) { console.warn('[catalog]', e.message); }
 }
-async function loadTransactions() { App.transactions = (await api('/wallet/transactions')).transactions; }
-async function loadWithdrawals() { App.withdrawals = (await api('/wallet/withdrawals')).withdrawals; }
+
+async function loadTransactions(force = false) {
+  const now = Date.now();
+  if (!force && App._lastTxFetch && (now - App._lastTxFetch < 3000)) return;
+  try {
+    App.transactions = (await api('/wallet/transactions')).transactions;
+    App._lastTxFetch = now;
+  } catch (e) { console.warn('[tx]', e.message); }
+}
+
+async function loadWithdrawals(force = false) {
+  const now = Date.now();
+  if (!force && App._lastWdFetch && (now - App._lastWdFetch < 3000)) return;
+  try {
+    App.withdrawals = (await api('/wallet/withdrawals')).withdrawals;
+    App._lastWdFetch = now;
+  } catch (e) { console.warn('[wd]', e.message); }
+}
 
 function startBackgroundRefresh() {
   if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
@@ -79,9 +109,9 @@ function startBackgroundRefresh() {
     if (!State.user) return;
     try {
       const beforePending = App.wallet?.pending || 0;
-      await Promise.all([loadWallet(), loadCatalog()]);
+      await Promise.all([loadWallet(true), loadCatalog(true)]); // Force refresh in background
       if (beforePending > 0 && App.wallet.pending < beforePending) {
-        await loadTransactions();
+        await loadTransactions(true);
         Sound.coin();
         if (App.prefs.notifRewards) UI.toast('success', 'Reward verified!', 'Moved to available balance.');
       }
@@ -128,7 +158,7 @@ function renderAuth(mode = 'login') {
       State.user = d.user; State.csrf = d.csrf; State.wallet = d.wallet;
       Sound.success(); 
       savePrefs(); buildChrome();
-      await Promise.all([loadWallet(), loadCatalog(), loadTransactions()]);
+      await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true)]);
       startBackgroundRefresh();
       if (!location.hash) history.replaceState(null, '', '#/home');
       render();
@@ -155,10 +185,10 @@ const Views = {
       <div id="exploreResults" class="reveal" style="--d:3">${exploreResults()}</div>`;
   },
   rewards() {
-    const w = App.wallet, s = App.settings, blocked = !!State.user.suspension;
-    const pend = App.transactions.filter(t => t.status === 'pending').sort((a, b) => a.releaseAt - b.releaseAt);
-    const recent = App.transactions.slice(0, 4);
-    const eligible = [...App.videos].sort((a, b) => (b.earnedToday ? 0 : 1) - (a.earnedToday ? 0 : 1)).slice(0, 8);
+    const w = App.wallet || { available: 0, pending: 0, lifetime: 0, withdrawn: 0 }, s = App.settings || { minWithdraw: 1000, videoReward: 200, adReward: 150, dailyVideoLimit: 10, dailyAdLimit: 5, pendingVerifySeconds: 30 }, blocked = !!State.user.suspension;
+    const pend = (App.transactions || []).filter(t => t.status === 'pending').sort((a, b) => a.releaseAt - b.releaseAt);
+    const recent = (App.transactions || []).slice(0, 4);
+    const eligible = [...(App.videos || [])].sort((a, b) => (b.earnedToday ? 0 : 1) - (a.earnedToday ? 0 : 1)).slice(0, 8);
     return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Wallet</h1><div class="page-sub">Watch, earn & withdraw.</div></div>
         <a class="btn btn-ghost btn-sm" href="#/transactions">${IC('history', 15)} History</a></div>
       <section class="wallet-card reveal" style="--d:1">
@@ -189,7 +219,7 @@ const Views = {
     const f = App.txf;
     return `<div class="page-head reveal" style="--d:0"><div style="display:flex;gap:10px;align-items:flex-start">
         <a class="icon-btn" href="#/rewards" aria-label="Back">${IC('arrowL', 17)}</a>
-        <div><h1 class="page-title">Transaction History</h1><div class="page-sub">${App.transactions.length} transactions</div></div></div></div>
+        <div><h1 class="page-title">Transaction History</h1><div class="page-sub">${(App.transactions || []).length} transactions</div></div></div></div>
       <div class="filters reveal" style="--d:1">
         <div class="search-wrap">${IC('search', 15)}<input class="input" id="txQ" placeholder="Search ID or description…" value="${esc(f.q)}"></div>
         <select class="input" id="txType"><option value="all">All types</option>${['video', 'ad', 'bonus', 'withdrawal', 'reversal'].map(k => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>
@@ -198,7 +228,7 @@ const Views = {
       <div id="txList" class="reveal" style="--d:2">${txList(filterTx())}</div>`;
   },
   profile() {
-    const u = State.user, w = App.wallet;
+    const u = State.user, w = App.wallet || { available: 0, lifetime: 0, withdrawn: 0 };
     const prefRow = (key, label, sub, icon) => `
       <div class="pref-row">
         <span class="pr-icon">${IC(icon, 18)}</span>
@@ -206,7 +236,6 @@ const Views = {
         <button class="switch" role="switch" aria-checked="${App.prefs[key]}" data-pref="${key}" aria-label="${label}"></button>
       </div>`;
 
-    // NO page-head — card starts immediately from top
     return `
       <!-- PROFILE HEADER CARD — starts from top, full bleed -->
       <section class="glass-card profile-main-card reveal" style="--d:0;margin-left:-16px;margin-right:-16px;border-radius:0;padding:20px 20px 0">
@@ -271,7 +300,7 @@ const Views = {
       </section>
 
       <!-- WITHDRAWAL HISTORY -->
-      ${App.withdrawals.length ? `<section class="card compact-history reveal" style="--d:2;margin-top:16px">
+      ${(App.withdrawals || []).length ? `<section class="card compact-history reveal" style="--d:2;margin-top:16px">
         <div class="section-head" style="margin-bottom:8px"><h2 class="section-title" style="font-size:14px">${IC('history', 15)} Recent Withdrawals</h2></div>
         <div class="rowlist">
           ${App.withdrawals.slice(0, 3).map(x => `
@@ -288,13 +317,13 @@ const Views = {
   },
   watch(id) {
     const back = `<div class="reveal" style="--d:0;margin-bottom:10px"><button class="link-more" data-act="back">${IC('arrowL', 15)} Back</button></div>`;
-    const v = App.videos.find(x => x.id === id);
+    const v = (App.videos || []).find(x => x.id === id);
     if (State.user.suspension) return `<div class="watch-wrap">${back}
       <div class="card"><div class="empty"><div class="empty-ic" style="border-style:solid;border-color:rgba(255,77,94,.45);color:#FF8A94">${IC('ban', 26)}</div><h4>Playback paused</h4><p>${esc(State.user.suspension.reason || 'Account suspended')}</p></div></div></div>`;
     if (!v) return `<div class="watch-wrap">${back}
       <div class="card"><div class="empty"><div class="empty-ic">${IC('ban', 26)}</div><h4>Video unavailable</h4><p>It may have been removed.</p><a class="btn btn-primary btn-sm" href="#/home">Browse videos</a></div></div></div>`;
     
-    const others = shuffle(App.videos.filter(x => x.id !== id));
+    const others = shuffle((App.videos || []).filter(x => x.id !== id));
     
     const media = v.sourceUrl
       ? `<video id="pvVideo" src="${esc(v.sourceUrl)}" ${v.posterUrl ? `poster="${esc(v.posterUrl)}"` : ''} playsinline preload="metadata"></video>`
@@ -313,7 +342,7 @@ const Views = {
         <div class="watch-sub">${IC(CAT_ICON[v.category] || 'film', 13)} ${esc(v.category)} · ${fmtDur(v.duration)} · reward at ${fmtDur(v.requiredSeconds)}</div>
       </section>
       
-      ${App.ads.length ? `<section class="section reveal" style="--d:2"><div class="section-head"><h2 class="section-title">${IC('mega', 17)} Sponsored</h2><span class="chip chip-amber" style="font-size:9.5px">ADS</span></div><div class="sponsor-grid" id="spGrid">${App.ads.map(sponsorCard).join('')}</div></section>` : ''}
+      ${(App.ads || []).length ? `<section class="section reveal" style="--d:2"><div class="section-head"><h2 class="section-title">${IC('mega', 17)} Sponsored</h2><span class="chip chip-amber" style="font-size:9.5px">ADS</span></div><div class="sponsor-grid" id="spGrid">${App.ads.map(sponsorCard).join('')}</div></section>` : ''}
       
       <section class="section reveal" style="--d:3"><div class="section-head"><h2 class="section-title">${IC('spark', 17)} Up Next</h2></div>
         <div class="vgrid" id="recGrid">${others.length ? others.map(videoCard).join('') : '<p class="dim">No other videos yet.</p>'}</div></section>
@@ -323,14 +352,14 @@ const Views = {
 
 function exploreResults() {
   const { q, cat } = App.explore;
-  let list = App.videos;
+  let list = App.videos || [];
   if (cat !== 'All') list = list.filter(v => v.category === cat);
   if (q.trim()) { const s = q.trim().toLowerCase(); list = list.filter(v => (v.title + ' ' + v.description + ' ' + v.category).toLowerCase().includes(s)); }
   return list.length ? `<div class="vgrid">${list.map(videoCard).join('')}</div>`
     : `<div class="card"><div class="empty"><div class="empty-ic">${IC('search', 24)}</div><h4>No results</h4><p>Try another keyword or category.</p><button class="btn btn-ghost btn-sm" data-act="explore-clear">Clear filters</button></div></div>`;
 }
 function filterTx() {
-  const f = App.txf; let list = App.transactions;
+  const f = App.txf; let list = App.transactions || [];
   if (f.type !== 'all') list = list.filter(t => t.type === f.type);
   if (f.status !== 'all') list = list.filter(t => t.status === f.status);
   if (f.q.trim()) { const q = f.q.trim().toLowerCase(); list = list.filter(t => (t.id + ' ' + t.description).toLowerCase().includes(q)); }
@@ -342,7 +371,7 @@ async function startWatch(id) {
   if (State.user.suspension) return;
   const root = $('#main');
   if (!$('#pvCanvas', root) && !$('#pvVideo', root)) return;
-  const v = App.videos.find(x => x.id === id); if (!v) return;
+  const v = (App.videos || []).find(x => x.id === id); if (!v) return;
 
   let sess;
   try { sess = await api('/earn/sessions', { method: 'POST', body: { kind: 'video', contentId: id } }); }
@@ -366,7 +395,7 @@ async function startWatch(id) {
         credited = true;
         Sound.success();
         if (App.prefs.notifRewards) UI.toast('success', 'Video completed!', `${fmtP(r.reward)} added to your wallet.`);
-        await Promise.all([loadWallet(), loadTransactions()]);
+        await Promise.all([loadWallet(true), loadTransactions(true)]);
         App.dirty = true;
       }
     } catch (e) {
@@ -385,7 +414,7 @@ async function startWatch(id) {
 
 /* ---------- Ad Modal ---------- */
 async function openAd(adId) {
-  const a = App.ads.find(x => x.id === adId); if (!a) return;
+  const a = (App.ads || []).find(x => x.id === adId); if (!a) return;
   let sess;
   try { sess = await api('/earn/sessions', { method: 'POST', body: { kind: 'ad', contentId: adId } }); }
   catch (e) { UI.toast('error', 'Cannot start ad', e.message); return; }
@@ -431,10 +460,10 @@ async function openAd(adId) {
       Sound.success();
       const panel = $('#adPanel', dlg);
       panel.classList.add('success');
-      panel.innerHTML = `<div class="earn-row"><div class="earn-info"><div class="k" style="color:var(--mint)">Reward claimed</div><div class="v">+${fmtP(r.reward)} pending</div><div class="s">Verifies in ${App.settings.pendingVerifySeconds}s · <span class="mono">${esc(r.transactionId)}</span></div></div>${IC('checkCircle', 34, 'pos')}</div>
+      panel.innerHTML = `<div class="earn-row"><div class="earn-info"><div class="k" style="color:var(--mint)">Reward claimed</div><div class="v">+${fmtP(r.reward)} pending</div><div class="s">Verifies in ${App.settings?.pendingVerifySeconds || 30}s · <span class="mono">${esc(r.transactionId)}</span></div></div>${IC('checkCircle', 34, 'pos')}</div>
         <div style="display:flex;gap:9px;margin-top:13px"><button class="btn btn-ghost btn-sm" data-close2>Done</button></div>`;
       $('[data-close2]', dlg).onclick = () => UI.closeModal();
-      await Promise.all([loadWallet(), loadTransactions(), loadCatalog()]);
+      await Promise.all([loadWallet(true), loadTransactions(true), loadCatalog(true)]);
       App.dirty = true;
     } catch (e) { btn.disabled = false; UI.toast('error', 'Claim failed', e.message); }
   };
@@ -443,7 +472,7 @@ async function openAd(adId) {
 /* ---------- Dialogs ---------- */
 function openList(kind) {
   const blocked = !!State.user.suspension;
-  const items = kind === 'video' ? App.videos : App.ads;
+  const items = kind === 'video' ? (App.videos || []) : (App.ads || []);
   const rows = items.map(x => kind === 'video'
     ? `<div class="list-item"><img class="thumb-sm" src="${x.posterUrl || Scenes.thumb(x.theme, x.seed)}" alt=""><div class="grow"><div class="li-title">${esc(x.title)}</div><div class="li-sub">${fmtDur(x.duration)} · credits at ${fmtDur(x.requiredSeconds)}</div></div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${x.earnedToday ? '<span class="chip chip-green">Earned</span>' : `<span class="chip chip-green">+${fmtPT(x.reward)}</span>`}<button class="btn btn-primary btn-sm" data-video="${esc(x.id)}">${IC('play', 13)} Watch</button></div></div>`
@@ -459,7 +488,7 @@ function openList(kind) {
 }
 
 function openWithdraw() {
-  const w = App.wallet, min = App.settings.minWithdraw;
+  const w = App.wallet || { available: 0 }, min = (App.settings || { minWithdraw: 1000 }).minWithdraw;
   if (State.user.suspension) {
     const d = UI.modal({ size: 'sm', label: 'Withdrawals paused', html: `<div class="dialog-head"><div class="dialog-title">Withdraw via UPI</div><button class="icon-btn" data-close>${IC('x', 17)}</button></div><div class="empty"><div class="empty-ic" style="border-style:solid;border-color:rgba(255,77,94,.45);color:#FF8A94">${IC('ban', 26)}</div><h4>Withdrawals paused</h4><p>${esc(State.user.suspension.reason || '')}</p></div>` });
     $('[data-close]', d).onclick = () => UI.closeModal(); return;
@@ -490,7 +519,7 @@ function openWithdraw() {
     const btn = $('#wdNext', step); btn.disabled = true;
     try {
       const r = await api('/wallet/withdrawals', { method: 'POST', body: { amount: amt, upiId: upi }, headers: { 'idempotency-key': idem } });
-      App.wallet = r.wallet; paintBalances(); await loadTransactions(); await loadWithdrawals();
+      App.wallet = r.wallet; paintBalances(); await loadTransactions(true); await loadWithdrawals(true);
       step.innerHTML = `<div class="processing-box"><div class="big-ic blue">${IC('clock', 30)}</div><h4>${fmtP(r.withdrawal.amount)} reserved</h4>
         <p>Request <span class="mono">${esc(r.withdrawal.id)}</span> awaiting approval.</p></div>
         <button class="btn btn-ghost btn-block" data-done>Done</button>`;
@@ -539,7 +568,7 @@ function changePassword() {
 }
 
 function openTx(id) {
-  const t = App.transactions.find(x => x.id === id); if (!t) return;
+  const t = (App.transactions || []).find(x => x.id === id); if (!t) return;
   const credit = ['video', 'ad', 'bonus'].includes(t.type);
   const d = UI.modal({ drawer: true, size: 'md', label: 'Transaction', html: `<div class="dialog-head"><div><div class="dialog-title">Transaction details</div><div class="dialog-sub mono">${esc(t.id)}</div></div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
     <div style="text-align:center;padding:8px 0"><div class="tx-amt ${credit && t.status !== 'reversed' ? 'pos' : 'neg'}" style="font-size:34px">${credit ? '+' : '−'}${fmtP(t.amount)}</div><div style="margin-top:8px"><span class="chip st-${t.status}">${t.status}</span></div></div>
@@ -555,6 +584,7 @@ function parseHash() {
   return ['home', 'explore', 'rewards', 'profile', 'transactions', 'watch'].includes(r) ? { r, p: p || '' } : { r: 'home', p: '' };
 }
 
+// OPTIMIZED RENDER: Show cached content instantly, fetch fresh data in background
 async function render() {
   if (App.stopWatch) { const fn = App.stopWatch; App.stopWatch = null; await fn(); }
   const { r, p } = parseHash();
@@ -572,10 +602,11 @@ async function render() {
     main.style.paddingTop = '';
   }
 
+  // STEP 1: Render IMMEDIATELY with whatever data we have (cached or empty defaults)
   if (r === 'watch') main.innerHTML = suspensionBanner() + Views.watch(p);
-  else if (r === 'transactions') { await loadTransactions(); main.innerHTML = suspensionBanner() + Views.transactions(); }
-  else if (r === 'profile') { await loadWithdrawals(); main.innerHTML = suspensionBanner() + Views.profile(); }
-  else if (r === 'rewards') { await Promise.all([loadWallet(), loadTransactions()]); main.innerHTML = suspensionBanner() + Views.rewards(); }
+  else if (r === 'transactions') main.innerHTML = suspensionBanner() + Views.transactions();
+  else if (r === 'profile') main.innerHTML = suspensionBanner() + Views.profile();
+  else if (r === 'rewards') main.innerHTML = suspensionBanner() + Views.rewards();
   else main.innerHTML = suspensionBanner() + Views[r]();
 
   document.title = 'STREAM X — ' + (r === 'rewards' ? 'Wallet' : r[0].toUpperCase() + r.slice(1));
@@ -601,6 +632,57 @@ async function render() {
   }
   window.scrollTo(0, App.scrollMem[r + p] || 0);
   App.dirty = false;
+
+  // STEP 2: Fetch fresh data in BACKGROUND after render completes
+  // This prevents blocking the UI while waiting for API responses
+  requestAnimationFrame(() => {
+    setTimeout(async () => {
+      try {
+        if (r === 'rewards' || r === 'profile') {
+          await Promise.all([loadWallet(), loadTransactions()]);
+          if (r === 'profile') await loadWithdrawals();
+          // Re-paint only the dynamic parts without full re-render
+          paintBalances();
+          if (r === 'profile') {
+            // Update wallet strip values silently
+            const w = App.wallet;
+            if (w) {
+              $$('.ws-val.pos').forEach(el => el.textContent = fmtP(w.available));
+              const vals = $$('.ws-val');
+              if (vals[1]) vals[1].textContent = fmtP(w.lifetime);
+              if (vals[2]) vals[2].textContent = fmtP(w.withdrawn);
+            }
+          }
+          if (r === 'rewards') {
+            // Update wallet card and lists silently
+            const w = App.wallet, s = App.settings;
+            if (w && s) {
+              const int = $('#availInt'), dec = $('#availDec');
+              if (int) int.textContent = Math.floor(w.available / 100).toLocaleString('en-IN');
+              if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
+              $$('[data-bind="pending"]').forEach(n => n.textContent = fmtP(w.pending));
+              $$('[data-bind="lifetime"]').forEach(n => n.textContent = fmtP(w.lifetime));
+            }
+          }
+        } else if (r === 'transactions') {
+          await loadTransactions();
+          const list = $('#txList');
+          if (list) list.innerHTML = txList(filterTx());
+        } else if (r === 'home' || r === 'explore' || r === 'watch') {
+          await loadCatalog();
+          // Only re-render if on home/explore and data changed significantly
+          if ((r === 'home' || r === 'explore') && App.dirty) {
+            const newHTML = Views[r]();
+            if (main.innerHTML !== suspensionBanner() + newHTML) {
+              main.innerHTML = suspensionBanner() + newHTML;
+              bindMediaFallbacks(main);
+              tickCountdowns();
+            }
+          }
+        }
+      } catch (e) { console.warn('[bg-refresh]', e.message); }
+    }, 50); // Small delay to ensure DOM is painted first
+  });
 }
 
 document.addEventListener('click', e => {
@@ -631,8 +713,11 @@ async function boot() {
   if (!State.user) { renderAuth('login'); return; }
   if (State.user.role === 'admin') { location.replace('/admin.html'); return; }
   savePrefs(); buildChrome();
-  await Promise.all([loadWallet(), loadCatalog(), loadTransactions()]);
+  
+  // Initial load: fetch everything in parallel before first render
+  await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
   startBackgroundRefresh();
+  
   if (!location.hash) history.replaceState(null, '', '#/home');
   render();
 }
