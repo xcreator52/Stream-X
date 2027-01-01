@@ -559,7 +559,6 @@ cursor: pointer;
 background: linear-gradient(160deg, rgba(10, 20, 14, 0.95), rgba(5, 8, 6, 0.98));
 border: none;
 box-shadow: none;
-/* UPDATED: Padding bottom included, radius bottom rounded */
 padding: 20px; 
 margin-bottom: 0;
 position: relative;
@@ -577,7 +576,7 @@ background: radial-gradient(circle, rgba(46, 232, 123, 0.07) 0%, transparent 70%
 pointer-events: none;
 }
 
-/* NEW: Gradient melt at the bottom of the profile card */
+/* Gradient melt at the bottom of the profile card */
 .glass-card.profile-main-card::after {
 content: '';
 position: absolute;
@@ -693,7 +692,7 @@ font-size: 13px;
 }
 .pm-edit-btn:hover { background: rgba(46, 232, 123, 0.1) !important; }
 
-/* Wallet Strip — NO ICONS, vertical layout, full amounts visible */
+/* Wallet Strip */
 .wallet-strip {
 display: flex;
 align-items: stretch;
@@ -743,22 +742,20 @@ max-width: none;
 }
 .ws-val.pos { color: var(--mint); }
 
-/* Preferences Container — Tight Gap with Top Gradient Melt & Rounded Corners */
+/* Preferences Container */
 .prefs-container {
 background: var(--card);
 border: 1px solid var(--line);
-/* UPDATED: Fully rounded corners */
 border-radius: 16px; 
 padding: 16px 20px;
 margin-left: 16px;
 margin-right: 16px;
-/* UPDATED: Tight gap */
 margin-top: 2px; 
 position: relative;
 overflow: hidden;
 }
 
-/* NEW: Gradient melt at the top of the preferences card */
+/* Gradient melt at the top of the preferences card */
 .prefs-container::before {
 content: '';
 position: absolute;
@@ -769,7 +766,7 @@ height: 20px;
 background: linear-gradient(to top, transparent, var(--bg));
 pointer-events: none;
 z-index: 1;
-opacity: 0.5; /* Subtle effect */
+opacity: 0.5; 
 }
 
 .pc-header {
