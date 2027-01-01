@@ -1,4 +1,4 @@
-/* STREAM X — customer app. Lightning-fast navigation with loader animation. */
+/* STREAM X — customer app. Universal loader for all tabs. */
 import {
   $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -14,19 +14,21 @@ const App = {
   dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
   authMode: 'login', backgroundRefresh: null,
   _lastWalletFetch: 0, _lastTxFetch: 0, _lastWdFetch: 0, _lastCatalogFetch: 0,
-  isLoading: false // Track loading state to prevent duplicate renders
+  isLoading: false
 };
 
 // CHANGED: "Rewards" → "Wallet" in NAV array
 const NAV = [['home', 'Home', 'home'], ['explore', 'Explore', 'compass'], ['rewards', 'Wallet', 'wallet'], ['profile', 'Profile', 'user']];
 
-// Custom SVG Loader HTML
+// Custom SVG Loader HTML - Centered and prominent
 const LOADER_HTML = `
 <div class="page-loader">
-  <svg viewBox="25 25 50 50">
-    <circle r="20" cy="50" cx="50"></circle>
-  </svg>
-  <p>Loading...</p>
+  <div class="loader-content">
+    <svg viewBox="25 25 50 50">
+      <circle r="20" cy="50" cx="50"></circle>
+    </svg>
+    <p>Loading...</p>
+  </div>
 </div>`;
 
 function savePrefs() {
@@ -166,8 +168,12 @@ function renderAuth(mode = 'login') {
       State.user = d.user; State.csrf = d.csrf; State.wallet = d.wallet;
       Sound.success(); 
       savePrefs(); buildChrome();
-      await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true)]);
+      
+      // Show loader during initial data fetch after login
+      $('#main').innerHTML = LOADER_HTML;
+      await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
       startBackgroundRefresh();
+      
       if (!location.hash) history.replaceState(null, '', '#/home');
       render();
     } catch (err) {
@@ -592,7 +598,7 @@ function parseHash() {
   return ['home', 'explore', 'rewards', 'profile', 'transactions', 'watch'].includes(r) ? { r, p: p || '' } : { r: 'home', p: '' };
 }
 
-// OPTIMIZED RENDER WITH LOADER: Show loader immediately, fetch data, then render actual content
+// UNIVERSAL RENDER WITH LOADER FOR ALL TABS
 async function render() {
   if (App.stopWatch) { const fn = App.stopWatch; App.stopWatch = null; await fn(); }
   const { r, p } = parseHash();
@@ -614,24 +620,28 @@ async function render() {
     main.style.paddingTop = '';
   }
 
-  // STEP 1: Show LOADER immediately — no stale content flash
+  // STEP 1: Show LOADER immediately for ALL tabs — no stale content flash ever
   main.innerHTML = LOADER_HTML;
   document.title = 'STREAM X — Loading...';
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r === 'watch' ? 'home' : r)));
 
-  // STEP 2: Fetch required data for this route
+  // STEP 2: Fetch required data for this specific route
   try {
-    if (r === 'rewards' || r === 'profile') {
-      await Promise.all([loadWallet(true), loadTransactions(true)]);
-      if (r === 'profile') await loadWithdrawals(true);
+    if (r === 'home') {
+      await loadCatalog(true);
+    } else if (r === 'explore') {
+      await loadCatalog(true);
+    } else if (r === 'rewards') {
+      await Promise.all([loadWallet(true), loadTransactions(true), loadCatalog(true)]);
+    } else if (r === 'profile') {
+      await Promise.all([loadWallet(true), loadTransactions(true), loadWithdrawals(true)]);
     } else if (r === 'transactions') {
       await loadTransactions(true);
-    } else if (r === 'home' || r === 'explore' || r === 'watch') {
+    } else if (r === 'watch') {
       await loadCatalog(true);
     }
   } catch (e) {
     console.warn('[render-fetch]', e.message);
-    // Continue rendering even if fetch fails — views handle missing data gracefully
   }
 
   // STEP 3: Render actual content now that data is ready
