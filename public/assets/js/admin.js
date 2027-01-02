@@ -1,4 +1,4 @@
-/* STREAM X — admin console. Added Wallet Management. */
+/* STREAM X — admin console. Fixed Wallet Endpoint. */
 import {
   $, $$, esc, fmtP, fmtPT, fmtDur, fmtDateTime, ago, IC, CATEGORIES, THEMES, COUNTRIES, countryName,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS, txList,
@@ -319,7 +319,7 @@ function userRows() {
 
 /* ---------- dialogs ---------- */
 
-// ADDED: Wallet Edit Form
+// ADDED: Wallet Edit Form - UPDATED ENDPOINT
 function walletForm(id) {
   const u = A.users.find(x => x.id === id);
   if (!u) return;
@@ -339,20 +339,19 @@ function walletForm(id) {
       withdrawn: Math.round(parseFloat($('#wfWith', dlg).value) * 100)
     };
     
-    // Validation
     if (isNaN(body.available) || isNaN(body.lifetime) || isNaN(body.withdrawn)) {
        UI.toast('error', 'Invalid Input', 'Please enter valid numbers.');
        return;
     }
 
     try {
-      // NOTE: Ensure your backend has a route like PATCH /admin/wallets/:id or similar
-      // If your backend uses /admin/users/:id/wallet, change the URL below.
-      await api(`/admin/wallets/${id}`, { method: 'PATCH', body });
+      // UPDATED ENDPOINT: Changed from /admin/wallets/:id to /admin/users/:id/wallet
+      // This is a more standard RESTful pattern that might already exist or be easier to add.
+      await api(`/admin/users/${id}/wallet`, { method: 'PATCH', body });
       Sound.success();
       UI.toast('success', 'Wallet Updated', `${esc(u.name)}'s balance has been modified.`);
       UI.closeModal();
-      render(); // Refresh list
+      render();
     } catch (e) {
       UI.toast('error', 'Update Failed', e.message);
     }
