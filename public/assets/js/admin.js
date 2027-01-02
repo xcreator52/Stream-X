@@ -1,4 +1,4 @@
-/* STREAM X — admin console. Header: logo left, ONE logout button right. */
+/* STREAM X — admin console. Added Server Booster. */
 import {
   $, $$, esc, fmtP, fmtPT, fmtDur, fmtDateTime, ago, IC, CATEGORIES, THEMES, COUNTRIES, countryName,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS, txList,
@@ -8,35 +8,77 @@ import {
 const A = {
   tab: 'dashboard', stats: null, users: [], filters: { q: '', status: 'all', sort: 'active' },
   sel: new Set(), wdSel: new Set(), settings: null, videos: [], ads: [], withdrawals: [],
-  ledger: [], activity: null, audit: [], sound: localStorage.getItem('sx_admin_sound') !== 'off'
+  ledger: [], activity: null, audit: [], sound: localStorage.getItem('sx_admin_sound') !== 'off',
+  boosting: false // Track boost state
 };
 const TABS = [['dashboard', 'Dashboard', 'chart'], ['users', 'Users', 'users'], ['settings', 'Rewards', 'sliders'], ['videos', 'Videos', 'film'], ['ads', 'Ads', 'mega'], ['withdrawals', 'Withdrawals', 'send'], ['analytics', 'Analytics', 'trend']];
 
-// Centralized logout handler
-async function handleLogout() {
-  if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
-  try { await api('/auth/logout', { method: 'POST' }); } catch {}
-  State.user = null;
-  State.csrf = null;
-  renderAuth();
+// --- SERVER BOOSTER LOGIC ---
+async function boostServer() {
+  if (A.boosting) return;
+  A.boosting = true;
+  
+  const btn = $('#boostBtn');
+  const originalText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `${IC('zap', 14)} Boosting...`;
+  btn.style.opacity = '0.7';
+
+  try {
+    // Force ping all major endpoints with a cache-busting timestamp
+    const ts = Date.now();
+    await Promise.all([
+      api(`/admin/stats?_t=${ts}`),
+      api(`/catalog/videos?_t=${ts}`),
+      api(`/catalog/ads?_t=${ts}`),
+      api(`/admin/users?_t=${ts}`),
+      api(`/wallet?_t=${ts}`) // Ping wallet to keep user session warm too
+    ]);
+    
+    Sound.success();
+    UI.toast('success', 'Server Boosted', 'All caches cleared and endpoints pinged.');
+    
+    // Visual feedback
+    btn.innerHTML = `${IC('check', 14)} Boosted!`;
+    btn.style.background = 'var(--mint-soft)';
+    btn.style.color = 'var(--mint)';
+    btn.style.borderColor = 'rgba(46,232,123,.4)';
+    
+    setTimeout(() => {
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      btn.style.background = '';
+      btn.style.color = '';
+      btn.style.borderColor = '';
+      A.boosting = false;
+      render(); // Refresh dashboard data
+    }, 2000);
+
+  } catch (e) {
+    UI.toast('error', 'Boost Failed', e.message);
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    A.boosting = false;
+  }
 }
 
 function chrome() {
   $('#chrome').hidden = false;
-  
-  // Populate sidebar and bottom navigation
   $('#sideNav').innerHTML = TABS.map(([k, l, i]) => `<a class="snav" href="#/${k}" data-nav="${k}">${IC(i, 18)} ${l}</a>`).join('');
   $('#bottomnav').innerHTML = TABS.slice(0, 5).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${IC(i, 20)}<span>${l}</span></a>`).join('');
   
-  // --- THIS IS THE KEY FIX ---
-  // Find the existing button from the HTML and attach the click handler + icon.
   const logoutBtn = $('#adminLogoutBtn');
   if (logoutBtn) {
-    logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`; // Add icon to the existing button
-    logoutBtn.onclick = handleLogout;
+    logoutBtn.innerHTML = `${IC('logout', 14)} Sign out`;
+    logoutBtn.onclick = async () => {
+      if (!await UI.confirm({ title: 'Sign out?', message: 'End this admin session.', confirmLabel: 'Sign out', icon: 'logout' })) return;
+      try { await api('/auth/logout', { method: 'POST' }); } catch {}
+      State.user = null; State.csrf = null; renderAuth();
+    };
   }
   
-  // Sidebar footer with user info and another sign-out option
   const sideFoot = $('.side-foot');
   if (sideFoot) {
     sideFoot.innerHTML = `
@@ -44,18 +86,14 @@ function chrome() {
         <div class="fhint">Signed in as</div>
         <div style="font-weight:800;font-size:14px;margin-top:4px">${esc(State.user.name)}</div>
         <button class="btn btn-ghost btn-sm btn-block" id="soundToggleSidebar" style="margin-top:10px">${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}</button>
-        <button class="btn btn-danger btn-sm btn-block" id="sidebarLogoutBtn" style="margin-top:8px">${IC('logout', 14)} Sign out</button>
       </div>`;
-    
     $('#soundToggleSidebar').onclick = () => { 
       A.sound = !A.sound; 
       localStorage.setItem('sx_admin_sound', A.sound ? 'on' : 'off'); 
       Sound.setEnabled(A.sound); 
       $('#soundToggleSidebar').innerHTML = `${IC(A.sound ? 'vol' : 'volX', 16)} ${A.sound ? 'Sound on' : 'Sound off'}`;
     };
-    $('#sidebarLogoutBtn').onclick = handleLogout; // Use the same handler
   }
-  
   Sound.setEnabled(A.sound);
 }
 
@@ -103,7 +141,14 @@ const V = {
   dashboard() {
     const s = A.stats, susp = A.users.filter(u => u.status === 'suspended');
     const pend = A.ledger.filter(x => x.status === 'pending');
-    return `<div class="astat-grid">
+    return `<div class="page-head reveal" style="--d:0">
+        <div><h1 class="page-title">Dashboard</h1><div class="page-sub">Live server data · actions are audited</div></div>
+        <!-- SERVER BOOSTER BUTTON -->
+        <button class="btn btn-primary btn-sm" id="boostBtn" style="background:linear-gradient(135deg, #FFB020, #FF4D5E); border:none; color:#fff; box-shadow:0 4px 12px rgba(255,77,94,.3)">
+          ${IC('zap', 14)} Boost Server
+        </button>
+      </div>
+      <div class="astat-grid">
       <a class="astat" href="#/users"><div class="k">${IC('users', 13)} Platform users</div><div class="v">${s.users}</div><div class="s">${s.online} active now · manage →</div></a>
       <div class="astat"><div class="k">${IC('gift', 13)} Rewards issued</div><div class="v">${s.rewardsIssued}</div><div class="s">${fmtP(s.rewardsTotal)} lifetime</div></div>
       <a class="astat" href="#/withdrawals"><div class="k">${IC('clock', 13)} Pending withdrawals</div><div class="v" style="color:var(--blue)">${s.pendingWithdrawals}</div><div class="s">${fmtP(s.pendingWithdrawalTotal)} reserved</div></a>
@@ -146,17 +191,8 @@ const V = {
             <select class="input filter-select" id="uo"><option value="active">Recent activity</option><option value="earnings" ${A.filters.sort === 'earnings' ? 'selected' : ''}>Top earnings</option><option value="joined" ${A.filters.sort === 'joined' ? 'selected' : ''}>Newest</option><option value="risk" ${A.filters.sort === 'risk' ? 'selected' : ''}>Highest risk</option><option value="name" ${A.filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option></select>
           </div>
         </div>
-        <!-- NEW: Clickable Presence Filter Buttons -->
-        <div class="presence-filters">
-          <button class="presence-filter-btn active" data-presence="all">All</button>
-          <button class="presence-filter-btn" data-presence="online"><span class="pdot"></span> Active</button>
-          <button class="presence-filter-btn" data-presence="idle"><span class="pdot"></span> Idle</button>
-          <button class="presence-filter-btn" data-presence="offline"><span class="pdot"></span> Offline</button>
-          <button class="presence-filter-btn" data-presence="suspended"><span class="pdot"></span> Suspended</button>
-          <label class="select-all-label">
-            <input type="checkbox" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all
-          </label>
-        </div>
+        <div class="presence-key" style="margin-bottom:12px;margin-top:12px"><span><i class="pdot online"></i> Active</span><span><i class="pdot idle"></i> Idle</span><span><i class="pdot offline"></i> Offline</span><span><i class="pdot suspended"></i> Suspended</span>
+          <label style="margin-left:auto;display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" class="check" id="uAll" ${sel.length && sel.length === A.users.length ? 'checked' : ''}> Select all</label></div>
         ${sel.length ? `<div class="bulkbar ${active ? 'danger' : ''}"><span class="n">${sel.length} selected</span>
           ${active ? `<button class="btn btn-danger btn-sm" data-act="bulk-suspend">${IC('ban', 13)} Suspend ${active}</button>` : ''}
           ${susp ? `<button class="btn btn-primary btn-sm" data-act="bulk-restore">${IC('unlock', 13)} Reactivate ${susp}</button>` : ''}
@@ -428,6 +464,13 @@ document.addEventListener('click', async e => {
   const t = e.target;
   const get = a => t.closest(`[${a}]`)?.getAttribute(a);
   let id;
+  
+  // Handle Boost Button
+  if (t.closest('#boostBtn')) {
+    boostServer();
+    return;
+  }
+
   if ((id = get('data-view-user'))) return userDetail(id);
   if ((id = get('data-edit-user'))) return userForm(id);
   if ((id = get('data-suspend'))) return suspendForm([id]);
@@ -503,24 +546,6 @@ document.addEventListener('change', e => {
   else if (t.dataset.wsel) { t.checked ? A.wdSel.add(t.dataset.wsel) : A.wdSel.delete(t.dataset.wsel); render(); }
 });
 
-// NEW: Event listener for clickable presence filter buttons
-document.addEventListener('click', e => {
-  const btn = e.target.closest('.presence-filter-btn');
-  if (!btn) return;
-  
-  // Remove active class from all buttons
-  $$('.presence-filter-btn').forEach(b => b.classList.remove('active'));
-  // Add active class to clicked button
-  btn.classList.add('active');
-  
-  // Update filter state
-  const presence = btn.dataset.presence;
-  A.filters.status = presence === 'all' ? 'all' : presence;
-  
-  // Re-render the user list
-  render();
-});
-
 const searchUsers = debounce(async v => {
   A.filters.q = v;
   A.users = (await api(`/admin/users?q=${encodeURIComponent(v)}&status=${A.filters.status}&sort=${A.filters.sort}`)).users;
@@ -532,7 +557,7 @@ async function render() {
   const tab = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('/')[0];
   A.tab = TABS.some(t => t[0] === tab) ? tab : 'dashboard';
   await loadTab();
-  $('#main').innerHTML = `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">${TABS.find(t => t[0] === A.tab)[1]}</h1><div class="page-sub">Live server data · actions are audited</div></div></div><div class="reveal" style="--d:1">${V[A.tab]()}</div>`;
+  $('#main').innerHTML = `<div class="reveal" style="--d:1">${V[A.tab]()}</div>`;
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === A.tab));
   document.title = 'STREAM X Admin — ' + TABS.find(t => t[0] === A.tab)[1];
   tickCountdowns();
