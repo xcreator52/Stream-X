@@ -1,4 +1,4 @@
-/* STREAM X — admin console. Added Server Booster. */
+/* STREAM X — admin console. Added Wallet Management. */
 import {
   $, $$, esc, fmtP, fmtPT, fmtDur, fmtDateTime, ago, IC, CATEGORIES, THEMES, COUNTRIES, countryName,
   api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS, txList,
@@ -9,15 +9,14 @@ const A = {
   tab: 'dashboard', stats: null, users: [], filters: { q: '', status: 'all', sort: 'active' },
   sel: new Set(), wdSel: new Set(), settings: null, videos: [], ads: [], withdrawals: [],
   ledger: [], activity: null, audit: [], sound: localStorage.getItem('sx_admin_sound') !== 'off',
-  boosting: false // Track boost state
+  boosting: false
 };
-const TABS = [['dashboard', 'Dashboard', 'chart'], ['users', 'Users', 'users'], ['settings', 'Rewards', 'sliders'], ['videos', 'Videos', 'film'], ['ads', 'Ads', 'mega'], ['withdrawals', 'Withdrawals', 'send'], ['analytics', 'Analytics', 'trend']];
+// ADDED: 'wallets' tab
+const TABS = [['dashboard', 'Dashboard', 'chart'], ['users', 'Users', 'users'], ['wallets', 'Wallets', 'wallet'], ['settings', 'Rewards', 'sliders'], ['videos', 'Videos', 'film'], ['ads', 'Ads', 'mega'], ['withdrawals', 'Withdrawals', 'send'], ['analytics', 'Analytics', 'trend']];
 
-// --- SERVER BOOSTER LOGIC ---
 async function boostServer() {
   if (A.boosting) return;
   A.boosting = true;
-  
   const btn = $('#boostBtn');
   const originalText = btn.innerHTML;
   btn.disabled = true;
@@ -25,25 +24,20 @@ async function boostServer() {
   btn.style.opacity = '0.7';
 
   try {
-    // Force ping all major endpoints with a cache-busting timestamp
     const ts = Date.now();
     await Promise.all([
       api(`/admin/stats?_t=${ts}`),
       api(`/catalog/videos?_t=${ts}`),
       api(`/catalog/ads?_t=${ts}`),
       api(`/admin/users?_t=${ts}`),
-      api(`/wallet?_t=${ts}`) // Ping wallet to keep user session warm too
+      api(`/wallet?_t=${ts}`)
     ]);
-    
     Sound.success();
     UI.toast('success', 'Server Boosted', 'All caches cleared and endpoints pinged.');
-    
-    // Visual feedback
     btn.innerHTML = `${IC('check', 14)} Boosted!`;
     btn.style.background = 'var(--mint-soft)';
     btn.style.color = 'var(--mint)';
     btn.style.borderColor = 'rgba(46,232,123,.4)';
-    
     setTimeout(() => {
       btn.innerHTML = originalText;
       btn.disabled = false;
@@ -52,9 +46,8 @@ async function boostServer() {
       btn.style.color = '';
       btn.style.borderColor = '';
       A.boosting = false;
-      render(); // Refresh dashboard data
+      render();
     }, 2000);
-
   } catch (e) {
     UI.toast('error', 'Boost Failed', e.message);
     btn.innerHTML = originalText;
@@ -127,6 +120,8 @@ async function loadTab() {
     A.users = (await api('/admin/users')).users;
   }
   if (t === 'users') A.users = (await api(`/admin/users?q=${encodeURIComponent(A.filters.q)}&status=${A.filters.status}&sort=${A.filters.sort}`)).users;
+  // ADDED: Load users for wallet tab too
+  if (t === 'wallets') A.users = (await api('/admin/users')).users;
   if (t === 'settings') A.settings = (await api('/admin/settings')).settings;
   if (t === 'videos') A.videos = (await api('/admin/videos')).videos;
   if (t === 'ads') A.ads = (await api('/admin/ads')).ads;
@@ -143,7 +138,6 @@ const V = {
     const pend = A.ledger.filter(x => x.status === 'pending');
     return `<div class="page-head reveal" style="--d:0">
         <div><h1 class="page-title">Dashboard</h1><div class="page-sub">Live server data · actions are audited</div></div>
-        <!-- SERVER BOOSTER BUTTON -->
         <button class="btn btn-primary btn-sm" id="boostBtn" style="background:linear-gradient(135deg, #FFB020, #FF4D5E); border:none; color:#fff; box-shadow:0 4px 12px rgba(255,77,94,.3)">
           ${IC('zap', 14)} Boost Server
         </button>
@@ -198,6 +192,28 @@ const V = {
           ${susp ? `<button class="btn btn-primary btn-sm" data-act="bulk-restore">${IC('unlock', 13)} Reactivate ${susp}</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-act="clear-sel">Clear</button></div>` : ''}
         <div id="uList">${userRows()}</div></section>`;
+  },
+  // ADDED: Wallets View
+  wallets() {
+    return `<div class="section-head"><h2 class="section-title">${IC('wallet', 17)} Wallet Management</h2></div>
+      <div class="rowlist">
+        ${A.users.map(u => `<div class="list-item">
+          <span class="uav"><span class="avatar">${avatarSVG(u.avatar, 46)}</span></span>
+          <div class="grow">
+            <div class="li-title">${esc(u.name)}</div>
+            <div class="li-sub mono">${esc(u.id)}</div>
+          </div>
+          <div style="text-align:right; margin-right:12px">
+             <div style="font-size:11px; color:var(--text3)">Available</div>
+             <div style="font-weight:800; color:var(--mint)">${fmtP(u.wallet.available)}</div>
+          </div>
+          <div style="text-align:right; margin-right:12px">
+             <div style="font-size:11px; color:var(--text3)">Lifetime</div>
+             <div style="font-weight:800">${fmtP(u.wallet.lifetime)}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" data-edit-wallet="${esc(u.id)}">${IC('edit', 14)} Edit</button>
+        </div>`).join('')}
+      </div>`;
   },
   settings() {
     const s = A.settings;
@@ -302,6 +318,47 @@ function userRows() {
 }
 
 /* ---------- dialogs ---------- */
+
+// ADDED: Wallet Edit Form
+function walletForm(id) {
+  const u = A.users.find(x => x.id === id);
+  if (!u) return;
+  const dlg = UI.modal({ size: 'sm', label: 'Edit Wallet', html: `<div class="dialog-head"><div class="dialog-title">Edit Wallet: ${esc(u.name)}</div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
+    <div class="field"><label for="wfAvail">Available Balance (₹)</label><input class="input num" id="wfAvail" type="number" step="0.01" value="${(u.wallet.available / 100).toFixed(2)}"><div class="ferr" data-err="available"></div></div>
+    <div class="field"><label for="wfLife">Lifetime Earnings (₹)</label><input class="input num" id="wfLife" type="number" step="0.01" value="${(u.wallet.lifetime / 100).toFixed(2)}"><div class="ferr" data-err="lifetime"></div></div>
+    <div class="field"><label for="wfWith">Total Withdrawn (₹)</label><input class="input num" id="wfWith" type="number" step="0.01" value="${(u.wallet.withdrawn / 100).toFixed(2)}"><div class="ferr" data-err="withdrawn"></div></div>
+    <button class="btn btn-primary btn-block" data-save>${IC('check', 15)} Update Wallet</button>` });
+  
+  $('[data-close]', dlg).onclick = () => UI.closeModal();
+  
+  $('[data-save]', dlg).onclick = async () => {
+    $$('.ferr', dlg).forEach(n => n.textContent = '');
+    const body = {
+      available: Math.round(parseFloat($('#wfAvail', dlg).value) * 100),
+      lifetime: Math.round(parseFloat($('#wfLife', dlg).value) * 100),
+      withdrawn: Math.round(parseFloat($('#wfWith', dlg).value) * 100)
+    };
+    
+    // Validation
+    if (isNaN(body.available) || isNaN(body.lifetime) || isNaN(body.withdrawn)) {
+       UI.toast('error', 'Invalid Input', 'Please enter valid numbers.');
+       return;
+    }
+
+    try {
+      // NOTE: Ensure your backend has a route like PATCH /admin/wallets/:id or similar
+      // If your backend uses /admin/users/:id/wallet, change the URL below.
+      await api(`/admin/wallets/${id}`, { method: 'PATCH', body });
+      Sound.success();
+      UI.toast('success', 'Wallet Updated', `${esc(u.name)}'s balance has been modified.`);
+      UI.closeModal();
+      render(); // Refresh list
+    } catch (e) {
+      UI.toast('error', 'Update Failed', e.message);
+    }
+  };
+}
+
 async function userDetail(id) {
   const d = await api('/admin/users/' + id), u = d.user;
   const dlg = UI.modal({ drawer: true, size: 'md', label: 'User ' + u.name, html: `<div class="dialog-head"><div><div class="dialog-title">User details</div><div class="dialog-sub mono">${esc(u.id)}</div></div><button class="icon-btn" data-close>${IC('x', 17)}</button></div>
@@ -465,7 +522,6 @@ document.addEventListener('click', async e => {
   const get = a => t.closest(`[${a}]`)?.getAttribute(a);
   let id;
   
-  // Handle Boost Button
   if (t.closest('#boostBtn')) {
     boostServer();
     return;
@@ -473,6 +529,9 @@ document.addEventListener('click', async e => {
 
   if ((id = get('data-view-user'))) return userDetail(id);
   if ((id = get('data-edit-user'))) return userForm(id);
+  // ADDED: Wallet Edit Handler
+  if ((id = get('data-edit-wallet'))) return walletForm(id);
+  
   if ((id = get('data-suspend'))) return suspendForm([id]);
   if ((id = get('data-restore'))) return restore([id]);
   if ((id = get('data-del-user'))) return delUser(id);
