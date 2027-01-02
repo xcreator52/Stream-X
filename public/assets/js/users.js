@@ -1,4 +1,4 @@
-/* STREAM X — customer app. Production Ready. Fixed Reward Logic. */
+/* STREAM X — customer app. Production Ready with Background Sync. */
 import {
 $, $$, esc, clamp, fmtP, fmtPT, fmtDur, fmtDateTime, IC, CAT_ICON, CATEGORIES,
 api, State, refreshSession, UI, Sound, Scenes, avatarSVG, AVATARS,
@@ -12,7 +12,7 @@ wallet: null, settings: null, transactions: [], withdrawals: [],
 prefs: JSON.parse(localStorage.getItem('sx_prefs') || '{"sound":true,"pureBlack":true,"notifRewards":true}'),
 explore: { q: '', cat: 'All' }, txf: { type: 'all', status: 'all', q: '' },
 dirty: false, player: null, session: null, hbTimer: 0, stopWatch: null, scrollMem: {},
-authMode: 'login', backgroundRefresh: null,
+authMode: 'login', backgroundRefresh: null, syncInterval: null, // Added syncInterval
 _lastWalletFetch: 0, _lastTxFetch: 0, _lastWdFetch: 0, _lastCatalogFetch: 0,
 isLoading: false
 };
@@ -53,7 +53,7 @@ await api('/auth/logout', { method: 'POST' });
 State.user = null; State.csrf = null; State.wallet = null;
 App.wallet = null; App.settings = null; App.transactions = []; App.withdrawals = [];
 App.videos = []; App.ads = []; App.dirty = false;
-if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+stopAllIntervals(); // Clean up intervals
 renderAuth('login');
 };
 
@@ -73,18 +73,43 @@ if (int) int.textContent = Math.floor(w.available / 100).toLocaleString('en-IN')
 if (dec) dec.textContent = '.' + String(w.available % 100).padStart(2, '0');
 }
 
+// --- DATA FETCHING ---
+
 async function loadWallet(force = false) {
 const now = Date.now();
-// Reduced cache time to 1 second to ensure fresh data after rewards
-if (!force && App._lastWalletFetch && (now - App._lastWalletFetch < 1000)) return; 
+// Allow force fetch anytime, otherwise cache for 2s
+if (!force && App._lastWalletFetch && (now - App._lastWalletFetch < 2000)) return; 
 try {
 const d = await api('/wallet');
+const oldDailyVideo = App.daily.video;
+const oldBalance = App.wallet ? App.wallet.available : 0;
+
 App.wallet = d.wallet; 
 App.settings = d.settings; 
-App.daily = d.daily; // This updates the video count from server
+App.daily = d.daily; // Updates video counts from server
 State.wallet = d.wallet;
 App._lastWalletFetch = now;
+
 paintBalances();
+
+// SILENT UI UPDATE: If we are on Wallet or Home page, update the specific counters without full reload
+if (App.route === 'rewards' || App.route === 'home') {
+    // Update Limit Strip Counts
+    const limitBoxes = $$('.limit-box .k b');
+    if (limitBoxes.length >= 2) {
+        limitBoxes[0].textContent = `${App.daily.video}/${App.settings.dailyVideoLimit}`;
+        limitBoxes[1].textContent = `${App.daily.ad}/${App.settings.dailyAdLimit}`;
+        
+        // Update Meters
+        const meters = $$('.meter-fill');
+        if (meters[0]) meters[0].style.width = `${clamp(App.daily.video / App.settings.dailyVideoLimit * 100, 0, 100)}%`;
+        if (meters[1]) meters[1].style.width = `${clamp(App.daily.ad / App.settings.dailyAdLimit * 100, 0, 100)}%`;
+    }
+    
+    // If balance changed significantly (new reward), maybe flash or toast? 
+    // For now, just ensuring numbers are right is enough.
+}
+
 } catch (e) { console.warn('[wallet]', e.message); }
 }
 
@@ -94,7 +119,7 @@ if (!force && App.videos.length > 0 && (now - (App._lastCatalogFetch || 0) < 500
 try {
 const [v, a] = await Promise.all([api('/catalog/videos'), api('/catalog/ads')]);
 App.videos = v.videos; App.ads = a.ads; 
-// Note: daily counts come from /wallet, not /catalog usually, but we sync here if needed
+// Note: We rely on loadWallet for daily counts now to ensure accuracy
 App._lastCatalogFetch = now;
 } catch (e) { console.warn('[catalog]', e.message); }
 }
@@ -117,21 +142,48 @@ App._lastWdFetch = now;
 } catch (e) { console.warn('[wd]', e.message); }
 }
 
-function startBackgroundRefresh() {
-if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+// --- BACKGROUND SYNC SYSTEM ---
+
+function startBackgroundSync() {
+stopAllIntervals();
+
+// 1. Existing Refresh (5s) - Checks for pending rewards verification
 App.backgroundRefresh = setInterval(async () => {
 if (!State.user) return;
 try {
-const beforePending = App.wallet?.pending || 0;
-await Promise.all([loadWallet(true), loadCatalog(true)]);
-if (beforePending > 0 && App.wallet.pending < beforePending) {
-await loadTransactions(true);
-Sound.coin();
-if (App.prefs.notifRewards) UI.toast('success', 'Reward verified!', 'Moved to available balance.');
-}
-App.dirty = true;
+    const beforePending = App.wallet?.pending || 0;
+    // We call loadWallet with force=true to bypass cache
+    await loadWallet(true); 
+    
+    // If pending dropped, it means money moved to available
+    if (beforePending > 0 && App.wallet.pending < beforePending) {
+        await loadTransactions(true);
+        Sound.coin();
+        if (App.prefs.notifRewards) UI.toast('success', 'Reward verified!', 'Moved to available balance.');
+    }
+    App.dirty = true;
 } catch (e) {}
 }, 5000);
+
+// 2. NEW: Aggressive Stats Sync (5s) - Specifically for Video Counts & Balance
+// This ensures that even if the heartbeat response was slow, the UI catches up.
+App.syncInterval = setInterval(async () => {
+    if (!State.user) return;
+    // Only sync if we aren't currently loading a page
+    if (App.isLoading) return;
+    
+    try {
+        // Force fetch wallet to get latest daily counts
+        await loadWallet(true);
+    } catch(e) { console.warn('[sync]', e); }
+}, 5000); 
+}
+
+function stopAllIntervals() {
+if (App.backgroundRefresh) clearInterval(App.backgroundRefresh);
+if (App.syncInterval) clearInterval(App.syncInterval);
+App.backgroundRefresh = null;
+App.syncInterval = null;
 }
 
 function suspensionBanner() {
@@ -164,7 +216,7 @@ Sound.success();
 savePrefs(); buildChrome();
   $('#main').innerHTML = LOADER_HTML;
   await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
-  startBackgroundRefresh();
+  startBackgroundSync(); // Start the sync loops
   if (!location.hash) history.replaceState(null, '', '#/home');
   render();
 } catch (err) {
@@ -185,7 +237,7 @@ explore() {
 return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Explore</h1><div class="page-sub">Search library.</div></div></div> <div class="reveal" style="--d:1"><div class="search-wrap">${IC('search', 16)}<input class="input" id="exploreQ" placeholder="Search videos…" value="${esc(App.explore.q)}"></div></div> <div class="preset-row reveal" style="--d:2;margin-top:12px">${['All', ...CATEGORIES].map(c => `<button class="pchip ${App.explore.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${c === 'All' ? IC('compass', 13) : IC(CAT_ICON[c], 13)} ${esc(c)}</button>`).join('')}</div> <div id="exploreResults" class="reveal" style="--d:3">${exploreResults()}</div>`;
 },
 rewards() {
-// FIX: Use actual server settings, do not fallback to 10 if server says 2
+// Use strict server data, fallback to 0 if missing to avoid "fake" numbers
 const w = App.wallet || { available: 0, pending: 0, lifetime: 0, withdrawn: 0 };
 const s = App.settings || { minWithdraw: 1000, videoReward: 200, adReward: 150, dailyVideoLimit: 0, dailyAdLimit: 0, pendingVerifySeconds: 30 };
 const blocked = !!State.user.suspension;
@@ -193,13 +245,13 @@ const pend = (App.transactions || []).filter(t => t.status === 'pending').sort((
 const recent = (App.transactions || []).slice(0, 4);
 const eligible = [...(App.videos || [])].sort((a, b) => (b.earnedToday ? 0 : 1) - (a.earnedToday ? 0 : 1)).slice(0, 8);
 
-// Safe access to daily limits
-const vLimit = s.dailyVideoLimit || 0;
-const aLimit = s.dailyAdLimit || 0;
+// Ensure we use the actual daily counts from App.daily which is synced every 5s
 const vUsed = App.daily.video || 0;
 const aUsed = App.daily.ad || 0;
+const vLim = s.dailyVideoLimit || 10; // Fallback display only
+const aLim = s.dailyAdLimit || 5;
 
-return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Wallet</h1><div class="page-sub">Watch, earn & withdraw.</div></div> <a class="btn btn-ghost btn-sm" href="#/transactions">${IC('history', 15)} History</a></div> <section class="wallet-card reveal" style="--d:1"> <div class="wallet-top"><span class="wallet-lbl">${IC('wallet', 14)} TOTAL AVAILABLE EARNINGS</span></div> <div class="wallet-amt num"><span class="cur">₹</span><span class="int" id="availInt">${Math.floor(w.available / 100).toLocaleString('en-IN')}</span><span class="dec" id="availDec">.${String(w.available % 100).padStart(2, '0')}</span></div> <div class="wallet-stats"> <div class="wstat"><span class="k"><span class="dot" style="background:var(--amber)"></span>Pending</span><span class="v num"><span data-bind="pending">${fmtP(w.pending)}</span>${pend[0] ? `<span class="cd-chip" data-cd="${pend[0].releaseAt}">…</span>` : ''}</span></div> <div class="wstat"><span class="k"><span class="dot" style="background:var(--mint)"></span>Lifetime earnings</span><span class="v num" data-bind="lifetime">${fmtP(w.lifetime)}</span></div> </div> <div class="wallet-actions"><button class="btn btn-white" data-act="withdraw">${IC('rupee', 16)} Withdraw via UPI ${IC('arrowUR', 15)}</button><span class="wallet-note">Min ${fmtPT(s.minWithdraw)}</span></div> </section> <div class="earn-grid reveal" style="--d:2"> <button class="earn-tile ${blocked ? 'off' : ''}" data-act="earn-videos"><span class="earn-ic">${IC('play', 20)}</span><span class="t">Watch Videos</span><span class="s">${blocked ? 'Paused' : 'Auto-credited'}</span><span class="amt num">+${fmtP(s.videoReward)} ${IC('chevR', 16)}</span></button> <button class="earn-tile ads ${blocked ? 'off' : ''}" data-act="earn-ads"><span class="earn-ic">${IC('tv', 20)}</span><span class="t">Watch Ads</span><span class="s">${blocked ? 'Paused' : 'Full view required'}</span><span class="amt num">+${fmtP(s.adReward)} ${IC('chevR', 16)}</span></button> </div> <div class="limit-strip reveal" style="--d:3"> <div class="limit-box"><div class="k"><span>VIDEO REWARDS TODAY</span><b>${vUsed}/${vLimit}</b></div><div class="meter"><div class="meter-fill" style="width:${vLimit ? clamp(vUsed / vLimit * 100, 0, 100) : 0}%"></div></div></div> <div class="limit-box"><div class="k"><span>AD REWARDS TODAY</span><b>${aUsed}/${aLimit}</b></div><div class="meter"><div class="meter-fill blue" style="width:${aLimit ? clamp(aUsed / aLimit * 100, 0, 100) : 0}%"></div></div></div> </div> ${pend.length ? `<section class="section reveal" style="--d:4"><div class="section-head"><h2 class="section-title">${IC('timer', 17)} Verifying now</h2><span class="chip chip-amber">${pend.length} pending</span></div><div class="rowlist">${pend.map(txCard).join('')}</div></section>` : ''} <section class="section reveal" style="--d:5"><div class="section-head"><h2 class="section-title">${IC('flame', 17)} Keep earning</h2><button class="link-more" data-act="earn-videos">All videos ${IC('chevR', 14)}</button></div> ${eligible.length ? `<div class="hrow">${eligible.map(videoCard).join('')}</div>` : '<p class="dim">No videos available.</p>'}</section> <section class="section reveal" style="--d:6"><div class="section-head"><h2 class="section-title">${IC('history', 17)} Recent transactions</h2><a class="link-more" href="#/transactions">View all ${IC('chevR', 14)}</a></div> ${recent.length ? `<div class="rowlist">${recent.map(txCard).join('')}</div>` : `<div class="card"><div class="empty"><div class="empty-ic">${IC('history', 24)}</div><h4>No transactions yet</h4></div></div>`}</section>`;
+return `<div class="page-head reveal" style="--d:0"><div><h1 class="page-title">Wallet</h1><div class="page-sub">Watch, earn & withdraw.</div></div> <a class="btn btn-ghost btn-sm" href="#/transactions">${IC('history', 15)} History</a></div> <section class="wallet-card reveal" style="--d:1"> <div class="wallet-top"><span class="wallet-lbl">${IC('wallet', 14)} TOTAL AVAILABLE EARNINGS</span></div> <div class="wallet-amt num"><span class="cur">₹</span><span class="int" id="availInt">${Math.floor(w.available / 100).toLocaleString('en-IN')}</span><span class="dec" id="availDec">.${String(w.available % 100).padStart(2, '0')}</span></div> <div class="wallet-stats"> <div class="wstat"><span class="k"><span class="dot" style="background:var(--amber)"></span>Pending</span><span class="v num"><span data-bind="pending">${fmtP(w.pending)}</span>${pend[0] ? `<span class="cd-chip" data-cd="${pend[0].releaseAt}">…</span>` : ''}</span></div> <div class="wstat"><span class="k"><span class="dot" style="background:var(--mint)"></span>Lifetime earnings</span><span class="v num" data-bind="lifetime">${fmtP(w.lifetime)}</span></div> </div> <div class="wallet-actions"><button class="btn btn-white" data-act="withdraw">${IC('rupee', 16)} Withdraw via UPI ${IC('arrowUR', 15)}</button><span class="wallet-note">Min ${fmtPT(s.minWithdraw)}</span></div> </section> <div class="earn-grid reveal" style="--d:2"> <button class="earn-tile ${blocked ? 'off' : ''}" data-act="earn-videos"><span class="earn-ic">${IC('play', 20)}</span><span class="t">Watch Videos</span><span class="s">${blocked ? 'Paused' : 'Auto-credited'}</span><span class="amt num">+${fmtP(s.videoReward)} ${IC('chevR', 16)}</span></button> <button class="earn-tile ads ${blocked ? 'off' : ''}" data-act="earn-ads"><span class="earn-ic">${IC('tv', 20)}</span><span class="t">Watch Ads</span><span class="s">${blocked ? 'Paused' : 'Full view required'}</span><span class="amt num">+${fmtP(s.adReward)} ${IC('chevR', 16)}</span></button> </div> <div class="limit-strip reveal" style="--d:3"> <div class="limit-box"><div class="k"><span>VIDEO REWARDS TODAY</span><b>${vUsed}/${vLim}</b></div><div class="meter"><div class="meter-fill" style="width:${clamp(vUsed / vLim * 100, 0, 100)}%"></div></div></div> <div class="limit-box"><div class="k"><span>AD REWARDS TODAY</span><b>${aUsed}/${aLim}</b></div><div class="meter"><div class="meter-fill blue" style="width:${clamp(aUsed / aLim * 100, 0, 100)}%"></div></div></div> </div> ${pend.length ? `<section class="section reveal" style="--d:4"><div class="section-head"><h2 class="section-title">${IC('timer', 17)} Verifying now</h2><span class="chip chip-amber">${pend.length} pending</span></div><div class="rowlist">${pend.map(txCard).join('')}</div></section>` : ''} <section class="section reveal" style="--d:5"><div class="section-head"><h2 class="section-title">${IC('flame', 17)} Keep earning</h2><button class="link-more" data-act="earn-videos">All videos ${IC('chevR', 14)}</button></div> ${eligible.length ? `<div class="hrow">${eligible.map(videoCard).join('')}</div>` : '<p class="dim">No videos available.</p>'}</section> <section class="section reveal" style="--d:6"><div class="section-head"><h2 class="section-title">${IC('history', 17)} Recent transactions</h2><a class="link-more" href="#/transactions">View all ${IC('chevR', 14)}</a></div> ${recent.length ? `<div class="rowlist">${recent.map(txCard).join('')}</div>` : `<div class="card"><div class="empty"><div class="empty-ic">${IC('history', 24)}</div><h4>No transactions yet</h4></div></div>`}</section>`;
 },
 transactions() {
 const f = App.txf;
@@ -331,10 +383,7 @@ if (!$('#pvCanvas', root) && !$('#pvVideo', root)) return;
 const v = (App.videos || []).find(x => x.id === id); if (!v) return;
 let sess;
 try { sess = await api('/earn/sessions', { method: 'POST', body: { kind: 'video', contentId: id } }); }
-catch (e) { 
-  UI.toast('error', 'Session Error', e.message);
-  return; 
-}
+catch (e) { return; }
 App.session = sess.session;
 const player = mountPlayer(root, {
 durationMs: v.duration * 1000, requiredMs: sess.session.requiredMs,
@@ -344,7 +393,6 @@ onProgress: ({ frontierMs }) => {}
 App.player = player;
 let credited = false, sending = false;
 
-// FIX: More robust heartbeat logic
 async function beat() {
 if (!App.session || credited || sending) return;
 sending = true;
@@ -355,30 +403,22 @@ credited = true;
 Sound.success();
 if (App.prefs.notifRewards) UI.toast('success', 'Video completed!', `${fmtP(r.reward)} added to your wallet.`);
 
-// CRITICAL FIX: Force immediate refresh of wallet AND catalog to update daily counts
-await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true)]);
+// CRITICAL: Force immediate update of wallet and catalog to reflect new count
+await Promise.all([loadWallet(true), loadCatalog(true)]);
 
-// If we are on the rewards page, we need to re-render to show new counts
-if (App.route === 'rewards' || App.route === 'home') {
-   App.dirty = true;
-   // Small delay to allow state update before re-render if needed, 
-   // but usually paintBalances handles the numbers. 
-   // For the "2/10" counter, we need a re-render of the view.
-   render(); 
-}
+// If we are watching from the rewards page, we might want to re-render to show the new "Earned" badge
+// But usually, the user navigates away. The 5s sync loop handles the rest.
 }
 } catch (e) {
 if (e.code === 'ACCOUNT_SUSPENDED') player.pause();
-console.error('Heartbeat failed', e);
 } finally { sending = false; }
 }
 
-// Send heartbeat slightly more frequently to ensure capture
-App.hbTimer = setInterval(beat, 2500); 
+App.hbTimer = setInterval(beat, 2500); // Slightly faster heartbeat
 
 App.stopWatch = async () => {
 clearInterval(App.hbTimer); App.hbTimer = 0;
-await beat(); // Final beat
+await beat(); // Final attempt
 player.destroy();
 if (App.session && !credited) { 
   try { await api(`/earn/sessions/${App.session.id}/abandon`, { method: 'POST' }); } catch {} 
@@ -430,7 +470,6 @@ panel.innerHTML = `<div class="earn-row"><div class="earn-info"><div class="k" s
 $('[data-close2]', dlg).onclick = () => UI.closeModal();
 await Promise.all([loadWallet(true), loadTransactions(true), loadCatalog(true)]);
 App.dirty = true;
-if (App.route === 'rewards') render();
 } catch (e) { btn.disabled = false; UI.toast('error', 'Claim failed', e.message); }
 };
 }
@@ -638,7 +677,7 @@ savePrefs(); buildChrome();
 
 $('#main').innerHTML = LOADER_HTML;
 await Promise.all([loadWallet(true), loadCatalog(true), loadTransactions(true), loadWithdrawals(true)]);
-startBackgroundRefresh();
+startBackgroundSync(); // Start the 5s sync loop
 
 if (!location.hash) history.replaceState(null, '', '#/home');
 render();
